@@ -46,6 +46,7 @@ async def _check_port_conflicts(
     if tcp_port is not None:
         query = select(ServerJumphostTunnel).where(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
+            ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.vless_reality_enabled.is_(True),
             ServerJumphostTunnel.tcp_relay_port == tcp_port,
         )
@@ -57,6 +58,7 @@ async def _check_port_conflicts(
     if udp_port is not None:
         query = select(ServerJumphostTunnel).where(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
+            ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.hysteria2_enabled.is_(True),
             ServerJumphostTunnel.udp_relay_port == udp_port,
         )
