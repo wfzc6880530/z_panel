@@ -79,6 +79,8 @@ def _validate_enabled_ports(
     enabled, reality_enabled, hy2_enabled,
     tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port,
 ):
+    if enabled and not reality_enabled and not hy2_enabled:
+        raise HTTPException(status_code=400, detail="Enable at least one forwarded protocol")
     if enabled and reality_enabled:
         if tcp_port is None:
             raise HTTPException(status_code=400, detail="TCP relay port is required when VLESS Reality forwarding is enabled")
