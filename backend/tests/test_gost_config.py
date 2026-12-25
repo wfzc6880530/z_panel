@@ -23,6 +23,7 @@ class GostConfigTests(unittest.TestCase):
             hysteria2_enabled=True,
             tcp_tunnel_port=24443,
             udp_tunnel_port=24443,
+            udp_probe_port=25443,
             tcp_relay_port=15443,
             udp_relay_port=15443,
         )
@@ -38,9 +39,12 @@ class GostConfigTests(unittest.TestCase):
         config = generate_server_gost_config(
             self.tunnel, self.server, self.jumphost, "x" * 32, "/tmp/gost.ca"
         )
-        self.assertEqual([s["handler"]["type"] for s in config["services"]], ["rtcp", "rudp"])
+        self.assertEqual([s["handler"]["type"] for s in config["services"]], ["rtcp", "rudp", "rudp"])
         self.assertEqual(config["services"][0]["forwarder"]["nodes"][0]["addr"], "127.0.0.1:8443")
         self.assertEqual(config["services"][1]["forwarder"]["nodes"][0]["addr"], "127.0.0.1:443")
+        self.assertEqual(config["services"][2]["name"], "zpanel-gost-udp-probe")
+        self.assertEqual(config["services"][2]["addr"], "127.0.0.1:25443")
+        self.assertEqual(config["services"][2]["forwarder"]["nodes"][0]["addr"], "127.0.0.1:25443")
         self.assertEqual(config["chains"][0]["hops"][0]["nodes"][0]["addr"], "203.0.113.10:24443")
 
     def test_protocols_can_be_disabled_independently(self):
@@ -66,6 +70,7 @@ class GostConfigTests(unittest.TestCase):
         paths = gost_remote_paths(self.tunnel.id)
         self.assertIn("/etc/zpanel-gost/", paths["config"])
         self.assertTrue(paths["unit_name"].startswith("zpanel-gost-"))
+        self.assertTrue(paths["udp_echo_unit_name"].startswith("zpanel-gost-udp-echo-"))
 
 
 if __name__ == "__main__":
