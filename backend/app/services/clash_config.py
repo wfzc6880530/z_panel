@@ -179,58 +179,85 @@ def generate_clash_config(
         if server.status != "online":
             continue
 
-        hy2_entry = {
-            "name": f"{server.name}-hysteria2",
-            "type": "hysteria2",
-            "server": server.fqdn,
-            "port": server.hysteria2_port,
-            "password": user.hysteria2_password,
-            "sni": server.fqdn,
-        }
-        if jh_proxy_name:
-            hy2_entry["dialer-proxy"] = jh_proxy_name
-        proxies.append(hy2_entry)
-        hy2_names.append(hy2_entry["name"])
+        # NAT mode changes only the client-facing endpoint. Internal listener
+        # ports and TLS/Reality identity settings remain untouched.
+        public_host = server.public_host if server.nat_enabled else None
 
-        vless_entry = {
-            "name": f"{server.name}-vless-reality",
-            "type": "vless",
-            "server": server.ip,
-            "port": server.reality_port,
-            "uuid": str(user.uuid),
-            "network": "tcp",
-            "tls": True,
-            "flow": "xtls-rprx-vision",
-            "servername": server.reality_server_name,
-            "reality-opts": {
-                "public-key": server.reality_public_key,
-                "short-id": server.reality_short_id,
-            },
-            "client-fingerprint": "chrome",
-        }
-        if jh_proxy_name:
-            vless_entry["dialer-proxy"] = jh_proxy_name
-        proxies.append(vless_entry)
-        vless_names.append(vless_entry["name"])
+        if server.hysteria2_enabled:
+            if server.nat_enabled:
+                if not public_host or not server.hysteria2_public_port:
+                    continue
+                hy2_host = public_host
+                hy2_port = server.hysteria2_public_port
+            else:
+                hy2_host = server.fqdn
+                hy2_port = server.hysteria2_port
+
+            hy2_entry = {
+                "name": f"{server.name}-hysteria2",
+                "type": "hysteria2",
+                "server": hy2_host,
+                "port": hy2_port,
+                "password": user.hysteria2_password,
+                "sni": server.fqdn,
+            }
+            if jh_proxy_name:
+                hy2_entry["dialer-proxy"] = jh_proxy_name
+            proxies.append(hy2_entry)
+            hy2_names.append(hy2_entry["name"])
+
+        if server.vless_reality_enabled:
+            if server.nat_enabled:
+                if not public_host or not server.vless_reality_public_port:
+                    continue
+                vless_host = public_host
+                vless_port = server.vless_reality_public_port
+            else:
+                vless_host = server.ip
+                vless_port = server.reality_port
+
+            vless_entry = {
+                "name": f"{server.name}-vless-reality",
+                "type": "vless",
+                "server": vless_host,
+                "port": vless_port,
+                "uuid": str(user.uuid),
+                "network": "tcp",
+                "tls": True,
+                "flow": "xtls-rprx-vision",
+                "servername": server.reality_server_name,
+                "reality-opts": {
+                    "public-key": server.reality_public_key,
+                    "short-id": server.reality_short_id,
+                },
+                "client-fingerprint": "chrome",
+            }
+            if jh_proxy_name:
+                vless_entry["dialer-proxy"] = jh_proxy_name
+            proxies.append(vless_entry)
+            vless_names.append(vless_entry["name"])
 
     all_names = hy2_names + vless_names
 
-    proxy_groups = [
-        {
+    proxy_groups = []
+
+    if all_names:
+        proxy_groups.append({
             "name": "Proxy",
             "type": strategy,
             "proxies": all_names[:],
             "url": "https://www.gstatic.com/generate_204",
             "interval": 300,
-        },
-        {
+        })
+
+    if hy2_names:
+        proxy_groups.append({
             "name": "Hysteria2",
             "type": strategy,
             "proxies": hy2_names[:],
             "url": "https://www.gstatic.com/generate_204",
             "interval": 300,
-        },
-    ]
+        })
 
     if vless_names:
         proxy_groups.append({
@@ -241,11 +268,17 @@ def generate_clash_config(
             "interval": 300,
         })
 
-    proxy_groups.append({
-        "name": "Manual",
-        "type": "select",
-        "proxies": ["Proxy", "Hysteria2"] + (["VLESS-Reality"] if vless_names else []) + ["DIRECT"] + all_names,
-    })
+    if all_names:
+        selectable_groups = ["Proxy"]
+        if hy2_names:
+            selectable_groups.append("Hysteria2")
+        if vless_names:
+            selectable_groups.append("VLESS-Reality")
+        proxy_groups.append({
+            "name": "Manual",
+            "type": "select",
+            "proxies": selectable_groups + ["DIRECT"] + all_names,
+        })
 
     # Build rule-providers and rules from geo_rules and routing_rules
     rule_providers = {}
@@ -284,7 +317,7 @@ def generate_clash_config(
     rules.extend([
         "GEOIP,LAN,DIRECT,no-resolve",
         "GEOIP,CN,DIRECT",
-        "MATCH,Proxy",
+        "MATCH,Proxy" if all_names else "MATCH,DIRECT",
     ])
 
     config = {
