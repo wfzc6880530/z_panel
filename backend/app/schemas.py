@@ -360,6 +360,7 @@ class ServerJumphostTunnelCreate(BaseModel):
     udp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
     tcp_tunnel_port: Optional[int] = Field(default=None, ge=1, le=65535)
     udp_tunnel_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_probe_port: Optional[int] = Field(default=None, ge=1, le=65535)
     auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
 
 
@@ -375,6 +376,7 @@ class ServerJumphostTunnelUpdate(BaseModel):
     udp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
     tcp_tunnel_port: Optional[int] = Field(default=None, ge=1, le=65535)
     udp_tunnel_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_probe_port: Optional[int] = Field(default=None, ge=1, le=65535)
     auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
 
 
@@ -392,6 +394,7 @@ class ServerJumphostTunnelResponse(BaseModel):
     udp_relay_port: Optional[int] = None
     tcp_tunnel_port: Optional[int] = None
     udp_tunnel_port: Optional[int] = None
+    udp_probe_port: Optional[int] = None
     auth_secret_configured: bool = False
     status: str
     status_message: Optional[str] = None
