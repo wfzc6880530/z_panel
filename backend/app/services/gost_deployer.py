@@ -487,3 +487,226 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
     except Exception as exc:
         logger.exception("GOST tunnel %s action %s failed", tunnel_id, action)
         await _set_status(tunnel_id, "error", f"GOST {action} failed: {str(exc)[:700]}")
+
+
+def _health_shell_script(unit_name: str, tunnel: Any, jumphost_ip: str, side: str) -> str:
+    """Build read-only checks for this tunnel's unit and listener sockets."""
+    unit = shlex.quote(unit_name)
+    lines = [
+        f"printf 'unit='; systemctl is-active {unit} 2>/dev/null || true",
+    ]
+    if side == "jumphost":
+        checks = (
+            ("tcp_tunnel_listener", "tcp_tunnel_port", "tcp"),
+            ("tcp_relay_listener", "tcp_relay_port", "tcp"),
+            ("udp_tunnel_listener", "udp_tunnel_port", "udp"),
+            ("udp_relay_listener", "udp_relay_port", "udp"),
+        )
+        for key, field, proto in checks:
+            port = getattr(tunnel, field)
+            if port is None:
+                continue
+            flag = "-ltn" if proto == "tcp" else "-lun"
+            lines.append(
+                f"printf '{key}='; ss -H {flag} 'sport = :{int(port)}' 2>/dev/null "
+                " | grep -q . && echo listening || echo missing"
+            )
+    else:
+        if tunnel.vless_reality_enabled and tunnel.tcp_tunnel_port is not None:
+            ip = shlex.quote(jumphost_ip)
+            port = int(tunnel.tcp_tunnel_port)
+            lines.append(
+                "printf 'tcp_reverse_link='; "
+                f"ss -H -tn state established dst {ip} dport = :{port} 2>/dev/null "
+                "| grep -q . && echo established || echo missing"
+            )
+    return "; ".join(lines)
+
+
+def _parse_health_output(output: str) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in output.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
+    async with AsyncSessionLocal() as db:
+        tunnel_result = await db.execute(
+            select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+        )
+        tunnel_row = tunnel_result.scalar_one_or_none()
+        if not tunnel_row or not tunnel_row.enabled:
+            return
+
+        server_result = await db.execute(
+            select(Server).where(Server.id == tunnel_row.server_id)
+        )
+        server_row = server_result.scalar_one_or_none()
+        jumphost_result = await db.execute(
+            select(Jumphost).where(Jumphost.id == tunnel_row.jumphost_id)
+        )
+        jumphost_row = jumphost_result.scalar_one_or_none()
+        if not server_row or not jumphost_row:
+            raise RuntimeError("The linked server or jumphost no longer exists")
+
+        server_key_result = await db.execute(
+            select(SSHKey).where(SSHKey.id == server_row.ssh_key_id)
+        )
+        jumphost_key_result = await db.execute(
+            select(SSHKey).where(SSHKey.id == jumphost_row.ssh_key_id)
+        )
+        server_key_row = server_key_result.scalar_one_or_none()
+        jumphost_key_row = jumphost_key_result.scalar_one_or_none()
+        if not server_key_row or not jumphost_key_row:
+            raise RuntimeError("SSH key record missing for one of the tunnel endpoints")
+        if not server_row.host_key or not jumphost_row.host_key:
+            raise RuntimeError("Pinned SSH host keys are required for GOST health checks")
+
+        tunnel = _snapshot(tunnel_row, (
+            "enabled", "vless_reality_enabled", "hysteria2_enabled",
+            "tcp_tunnel_port", "tcp_relay_port", "udp_tunnel_port", "udp_relay_port",
+        ))
+        server = _snapshot(server_row, (
+            "ip", "ssh_port", "ssh_user", "host_key",
+        ))
+        jumphost = _snapshot(jumphost_row, (
+            "ip", "ssh_port", "ssh_user", "host_key",
+        ))
+        server_key_path = server_key_row.private_key_path
+        jumphost_key_path = jumphost_key_row.private_key_path
+        paths = gost_remote_paths(tunnel_id)
+        unit_name = paths["unit_name"]
+
+    tcp_status = "disabled" if not tunnel.vless_reality_enabled else "failed"
+    udp_status = "disabled" if not tunnel.hysteria2_enabled else "failed"
+    details: list[str] = []
+
+    try:
+        jump_command = _health_shell_script(unit_name, tunnel, jumphost.ip, "jumphost")
+        jump_stdout, jump_stderr, jump_code = await ssh.run_command(
+            jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
+            jumphost_key_path, jump_command, timeout=20,
+            known_host_key=jumphost.host_key,
+        )
+        if jump_code != 0:
+            raise RuntimeError((jump_stderr or jump_stdout or "jumphost health command failed").strip())
+        jump_state = _parse_health_output(jump_stdout)
+
+        server_command = _health_shell_script(unit_name, tunnel, jumphost.ip, "server")
+        server_stdout, server_stderr, server_code = await ssh.run_command(
+            server.ip, server.ssh_port, server.ssh_user,
+            server_key_path, server_command, timeout=20,
+            known_host_key=server.host_key,
+        )
+        if server_code != 0:
+            raise RuntimeError((server_stderr or server_stdout or "landing server health command failed").strip())
+        server_state = _parse_health_output(server_stdout)
+
+        both_units_active = (
+            jump_state.get("unit") == "active"
+            and server_state.get("unit") == "active"
+        )
+        if tunnel.vless_reality_enabled:
+            tcp_checks = (
+                jump_state.get("tcp_tunnel_listener") == "listening",
+                jump_state.get("tcp_relay_listener") == "listening",
+                server_state.get("tcp_reverse_link") == "established",
+                both_units_active,
+            )
+            tcp_status = "ok" if all(tcp_checks) else "failed"
+            if tcp_status == "failed":
+                details.append(
+                    "TCP check failed: "
+                    f"jumphost unit={jump_state.get('unit')}, "
+                    f"landing unit={server_state.get('unit')}, "
+                    f"tunnel listener={jump_state.get('tcp_tunnel_listener')}, "
+                    f"relay listener={jump_state.get('tcp_relay_listener')}, "
+                    f"reverse link={server_state.get('tcp_reverse_link')}"
+                )
+
+        if tunnel.hysteria2_enabled:
+            udp_checks = (
+                jump_state.get("udp_tunnel_listener") == "listening",
+                jump_state.get("udp_relay_listener") == "listening",
+                both_units_active,
+            )
+            # UDP socket presence does not prove a QUIC/DTLS peer association or
+            # successful Hysteria2 payload forwarding. Keep this explicitly unverified.
+            udp_status = "unverified" if all(udp_checks) else "failed"
+            if udp_status == "unverified":
+                details.append(
+                    "UDP services and jumphost listeners are present; UDP/QUIC "
+                    "end-to-end payload forwarding is not verified by SSH socket checks."
+                )
+            else:
+                details.append(
+                    "UDP check failed: "
+                    f"jumphost unit={jump_state.get('unit')}, "
+                    f"landing unit={server_state.get('unit')}, "
+                    f"tunnel listener={jump_state.get('udp_tunnel_listener')}, "
+                    f"relay listener={jump_state.get('udp_relay_listener')}"
+                )
+    except Exception as exc:
+        message = str(exc)[:500]
+        if tunnel.vless_reality_enabled:
+            tcp_status = "failed"
+        if tunnel.hysteria2_enabled:
+            udp_status = "failed"
+        details.append(f"SSH health inspection failed: {message}")
+        logger.warning("GOST health check failed for tunnel %s: %s", tunnel_id, message)
+
+    failed = "failed" in (tcp_status, udp_status)
+    overall_status = "degraded" if failed else "deployed"
+    summary = (
+        f"TCP={tcp_status}; UDP={udp_status}. "
+        + " ".join(details)
+    )
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+        )
+        current = result.scalar_one_or_none()
+        if not current:
+            return
+        current.tcp_health_status = tcp_status
+        current.udp_health_status = udp_status
+        current.status = overall_status
+        current.status_message = summary[:1500]
+        current.last_health_check = datetime.now(timezone.utc)
+        current.updated_at = datetime.now(timezone.utc)
+        await db.commit()
+
+
+async def run_gost_health_checks() -> None:
+    """Inspect deployed GOST units and tunnel listeners without claiming UDP E2E health."""
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(ServerJumphostTunnel.id).where(
+                ServerJumphostTunnel.enabled.is_(True),
+                ServerJumphostTunnel.status.in_(("deployed", "degraded", "error")),
+            )
+        )
+        tunnel_ids = [str(row[0]) for row in result.all()]
+
+    for tunnel_id in tunnel_ids:
+        try:
+            await _check_one_server_tunnel_health(tunnel_id)
+        except Exception as exc:
+            logger.exception("Unexpected GOST health check error for %s: %s", tunnel_id, exc)
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(
+                    select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+                )
+                tunnel = result.scalar_one_or_none()
+                if tunnel:
+                    if tunnel.vless_reality_enabled:
+                        tunnel.tcp_health_status = "failed"
+                    if tunnel.hysteria2_enabled:
+                        tunnel.udp_health_status = "failed"
+                    tunnel.status = "degraded"
+                    tunnel.status_message = f"GOST health check error: {str(exc)[:1000]}"
+                    tunnel.last_health_check = datetime.now(timezone.utc)
+                    await db.commit()
