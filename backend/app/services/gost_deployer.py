@@ -569,16 +569,17 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
                 raise ValueError("SSH host key has not been pinned for both tunnel endpoints")
 
             tunnel_uuid = str(tunnel_row.id)
+            udp_enabled = bool(tunnel_row.hysteria2_enabled)
             server = _snapshot(server_row, ("ip", "ssh_port", "ssh_user", "host_key"))
             jumphost = _snapshot(jumphost_row, ("ip", "ssh_port", "ssh_user", "host_key"))
             endpoints = [
                 (
                     jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
-                    jumphost_key_row.private_key_path, jumphost.host_key,
+                    jumphost_key_row.private_key_path, jumphost.host_key, False,
                 ),
                 (
                     server.ip, server.ssh_port, server.ssh_user,
-                    server_key_row.private_key_path, server.host_key,
+                    server_key_row.private_key_path, server.host_key, True,
                 ),
             ]
             tunnel_row.status = {
@@ -593,9 +594,11 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
             await db.commit()
 
         paths = gost_remote_paths(tunnel_uuid)
-        for host, port, username, key_path, host_key in endpoints:
+        for host, port, username, key_path, host_key, is_landing in endpoints:
             # The shared binary and firewall rules are deliberately retained on uninstall.
-            command = _lifecycle_command(action, paths)
+            command = _lifecycle_command(
+                action, paths, udp_enabled=udp_enabled, include_echo=is_landing,
+            )
             output = await _run_checked(
                 host, port, username, key_path, host_key, command, timeout=45
             )
