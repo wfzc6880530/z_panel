@@ -45,7 +45,7 @@ class GostConfigTests(unittest.TestCase):
 
     def test_protocols_can_be_disabled_independently(self):
         self.tunnel.hysteria2_enabled = False
-        config = generate_jumphost_gost_config(self.tunnel, "x" * 32)
+        config = generate_jumphost_gost_config(self.tunnel, "x" * 32, "/tmp/gost.crt", "/tmp/gost.key")
         self.assertEqual(len(config["services"]), 1)
         self.assertEqual(config["services"][0]["listener"]["type"], "tls")
 
