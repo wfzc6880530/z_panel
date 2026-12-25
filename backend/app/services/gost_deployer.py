@@ -214,34 +214,34 @@ def _lifecycle_command(
 
 def _udp_echo_script(port: int) -> str:
     return (
-        "import socket\\n"
-        "sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\\n"
-        f"sock.bind(('127.0.0.1', {int(port)}))\\n"
-        "while True:\\n"
-        "    data, peer = sock.recvfrom(256)\\n"
-        "    if data.startswith(b'ZPANEL-GOST-UDP-PROBE:') and len(data) <= 128:\\n"
-        "        sock.sendto(data, peer)\\n"
+        "import socket\n"
+        "sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+        f"sock.bind(('127.0.0.1', {int(port)}))\n"
+        "while True:\n"
+        "    data, peer = sock.recvfrom(256)\n"
+        "    if data.startswith(b'ZPANEL-GOST-UDP-PROBE:') and len(data) <= 128:\n"
+        "        sock.sendto(data, peer)\n"
     )
 
 
 def _udp_echo_unit_content(script_path: str, tunnel_id: str) -> str:
     return (
-        "[Unit]\\n"
-        f"Description=Z Panel GOST UDP probe echo {tunnel_id}\\n"
-        "After=network-online.target\\n"
-        "Wants=network-online.target\\n\\n"
-        "[Service]\\n"
-        "Type=simple\\n"
-        f"ExecStart=/usr/bin/python3 -u {script_path}\\n"
-        "Restart=always\\n"
-        "RestartSec=3s\\n"
-        "NoNewPrivileges=true\\n"
-        "PrivateTmp=true\\n"
-        "ProtectSystem=strict\\n"
-        "ProtectHome=true\\n"
-        "RestrictAddressFamilies=AF_INET AF_INET6\\n\\n"
-        "[Install]\\n"
-        "WantedBy=multi-user.target\\n"
+        "[Unit]\n"
+        f"Description=Z Panel GOST UDP probe echo {tunnel_id}\n"
+        "After=network-online.target\n"
+        "Wants=network-online.target\n\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"ExecStart=/usr/bin/env python3 -u {script_path}\n"
+        "Restart=always\n"
+        "RestartSec=3s\n"
+        "NoNewPrivileges=true\n"
+        "PrivateTmp=true\n"
+        "ProtectSystem=strict\n"
+        "ProtectHome=true\n"
+        "RestrictAddressFamilies=AF_INET AF_INET6\n\n"
+        "[Install]\n"
+        "WantedBy=multi-user.target\n"
     )
 
 
