@@ -220,6 +220,23 @@ class ServerJumphostTunnel(Base):
     """Server-to-jumphost GOST tunnel binding; separate from per-user proxy routing."""
     __tablename__ = "server_jumphost_tunnels"
 
+    __table_args__ = (
+        Index(
+            "uq_sjt_jumphost_tcp_port",
+            "jumphost_id",
+            "tcp_relay_port",
+            unique=True,
+            postgresql_where=(Column("vless_reality_enabled").is_(True) & Column("tcp_relay_port").isnot(None)),
+        ),
+        Index(
+            "uq_sjt_jumphost_udp_port",
+            "jumphost_id",
+            "udp_relay_port",
+            unique=True,
+            postgresql_where=(Column("hysteria2_enabled").is_(True) & Column("udp_relay_port").isnot(None)),
+        ),
+    )
+
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     server_id = Column(
         UUID(as_uuid=True),
