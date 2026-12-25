@@ -221,6 +221,8 @@ async def update_server_tunnel(
     if updates:
         tunnel.status = "pending"
         tunnel.status_message = "Configuration changed; synchronize the tunnel to apply it."
+        tunnel.tcp_health_status = "unknown"
+        tunnel.udp_health_status = "unknown"
         tunnel.last_health_check = None
 
     await db.commit()
@@ -253,6 +255,9 @@ async def sync_server_tunnel(
     )
     tunnel.status = "queued"
     tunnel.status_message = "GOST deployment has been queued for both endpoints."
+    tunnel.tcp_health_status = "unknown"
+    tunnel.udp_health_status = "unknown"
+    tunnel.last_health_check = None
     await db.commit()
     return {
         "message": "GOST deployment queued for the jumphost and landing server.",
