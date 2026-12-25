@@ -620,7 +620,12 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
                 server_state.get("tcp_reverse_link") == "established",
                 both_units_active,
             )
-            tcp_status = "ok" if all(tcp_checks) else "failed"
+            tcp_status = "connected" if all(tcp_checks) else "failed"
+            if tcp_status == "connected":
+                details.append(
+                    "TCP reverse connection and both jumphost listeners are present; "
+                    "this does not yet prove a VLESS Reality client handshake or payload forwarding."
+                )
             if tcp_status == "failed":
                 details.append(
                     "TCP check failed: "
