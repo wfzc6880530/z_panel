@@ -278,6 +278,8 @@ class ServerJumphostTunnel(Base):
     auth_secret = Column(Text, nullable=True)  # Fernet-encrypted; never returned by API
     status = Column(String(20), nullable=False, default="unconfigured", server_default="unconfigured")
     status_message = Column(Text, nullable=True)
+    tcp_health_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
+    udp_health_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
     last_health_check = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at = Column(
