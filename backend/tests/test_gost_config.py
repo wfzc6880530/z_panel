@@ -45,6 +45,10 @@ class GostConfigTests(unittest.TestCase):
         self.assertEqual(config["services"][2]["name"], "zpanel-gost-udp-probe")
         self.assertEqual(config["services"][2]["addr"], "127.0.0.1:25443")
         self.assertEqual(config["services"][2]["forwarder"]["nodes"][0]["addr"], "127.0.0.1:25443")
+        self.assertEqual(
+            config["services"][2]["listener"]["chain"],
+            config["services"][1]["listener"]["chain"],
+        )
         self.assertEqual(config["chains"][0]["hops"][0]["nodes"][0]["addr"], "203.0.113.10:24443")
 
     def test_protocols_can_be_disabled_independently(self):
@@ -52,6 +56,11 @@ class GostConfigTests(unittest.TestCase):
         config = generate_jumphost_gost_config(self.tunnel, "x" * 32, "/tmp/gost.crt", "/tmp/gost.key")
         self.assertEqual(len(config["services"]), 1)
         self.assertEqual(config["services"][0]["listener"]["type"], "tls")
+        landing_config = generate_server_gost_config(
+            self.tunnel, self.server, self.jumphost, "x" * 32, "/tmp/gost.ca"
+        )
+        self.assertEqual(len(landing_config["services"]), 1)
+        self.assertFalse(any("udp-probe" in item["name"] for item in landing_config["services"]))
 
     def test_forward_mode_is_not_silently_accepted(self):
         self.tunnel.connection_mode = "forward"
