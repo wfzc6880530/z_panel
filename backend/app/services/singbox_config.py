@@ -124,6 +124,23 @@ def generate_singbox_config(server: Server, users: List[User], cf_api_token: str
         },
     }
 
+    # Remove disabled protocol inbounds while preserving the internal listener
+    # ports of protocols that remain enabled.
+    if not server.hysteria2_enabled:
+        config["inbounds"] = [
+            inbound for inbound in config["inbounds"]
+            if inbound["tag"] != "hy2-in"
+        ]
+    if not server.vless_reality_enabled:
+        config["inbounds"] = [
+            inbound for inbound in config["inbounds"]
+            if inbound["tag"] != "vless-reality-in"
+        ]
+
+    config["experimental"]["v2ray_api"]["stats"]["inbounds"] = [
+        inbound["tag"] for inbound in config["inbounds"]
+    ]
+
     return config
 
 
