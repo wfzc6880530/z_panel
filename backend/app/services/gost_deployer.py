@@ -1,6 +1,7 @@
 """Deploy one Z Panel-managed GOST reverse tunnel to both endpoints."""
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import logging
 import shlex
@@ -779,7 +780,7 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
         jump_command = _health_shell_script(unit_name, tunnel, jumphost.ip, "jumphost")
         jump_stdout, jump_stderr, jump_code = await ssh.run_command(
             jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
-            jumphost_key_path, jump_command, timeout=20,
+            jumphost_key_path, jump_command, timeout=10,
             known_host_key=jumphost.host_key,
         )
         if jump_code != 0:
@@ -791,7 +792,7 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
         )
         server_stdout, server_stderr, server_code = await ssh.run_command(
             server.ip, server.ssh_port, server.ssh_user,
-            server_key_path, server_command, timeout=20,
+            server_key_path, server_command, timeout=10,
             known_host_key=server.host_key,
         )
         if server_code != 0:
@@ -838,7 +839,7 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
                 probe_stdout, probe_stderr, probe_code = await ssh.run_command(
                     jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
                     jumphost_key_path, _udp_probe_command(int(tunnel.udp_probe_port)),
-                    timeout=12, known_host_key=jumphost.host_key,
+                    timeout=8, known_host_key=jumphost.host_key,
                 )
                 probe_ok = probe_code == 0 and "udp_probe=ok" in probe_stdout
                 if not probe_ok:
@@ -894,7 +895,7 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
 
 
 async def run_gost_health_checks() -> None:
-    """Inspect deployed GOST units and tunnel listeners without claiming UDP E2E health."""
+    """Inspect deployed GOST tunnels with bounded concurrency."""
     async with AsyncSessionLocal() as db:
         result = await db.execute(
             select(ServerJumphostTunnel.id).where(
@@ -904,22 +905,29 @@ async def run_gost_health_checks() -> None:
         )
         tunnel_ids = [str(row[0]) for row in result.all()]
 
-    for tunnel_id in tunnel_ids:
-        try:
-            await _check_one_server_tunnel_health(tunnel_id)
-        except Exception as exc:
-            logger.exception("Unexpected GOST health check error for %s: %s", tunnel_id, exc)
-            async with AsyncSessionLocal() as db:
-                result = await db.execute(
-                    select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
-                )
-                tunnel = result.scalar_one_or_none()
-                if tunnel:
-                    if tunnel.vless_reality_enabled:
-                        tunnel.tcp_health_status = "failed"
-                    if tunnel.hysteria2_enabled:
-                        tunnel.udp_health_status = "failed"
-                    tunnel.status = "degraded"
-                    tunnel.status_message = f"GOST health check error: {str(exc)[:1000]}"
-                    tunnel.last_health_check = datetime.now(timezone.utc)
-                    await db.commit()
+    semaphore = asyncio.Semaphore(5)
+
+    async def check_one(tunnel_id: str) -> None:
+        async with semaphore:
+            try:
+                await _check_one_server_tunnel_health(tunnel_id)
+            except Exception as exc:
+                logger.exception("Unexpected GOST health check error for %s: %s", tunnel_id, exc)
+                async with AsyncSessionLocal() as db:
+                    result = await db.execute(
+                        select(ServerJumphostTunnel).where(
+                            ServerJumphostTunnel.id == tunnel_id
+                        )
+                    )
+                    tunnel = result.scalar_one_or_none()
+                    if tunnel:
+                        if tunnel.vless_reality_enabled:
+                            tunnel.tcp_health_status = "failed"
+                        if tunnel.hysteria2_enabled:
+                            tunnel.udp_health_status = "failed"
+                        tunnel.status = "degraded"
+                        tunnel.status_message = f"GOST health check error: {str(exc)[:1000]}"
+                        tunnel.last_health_check = datetime.now(timezone.utc)
+                        await db.commit()
+
+    await asyncio.gather(*(check_one(tunnel_id) for tunnel_id in tunnel_ids))
