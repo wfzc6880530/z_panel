@@ -57,6 +57,7 @@ class GostUdpProbeTests(unittest.TestCase):
         script = _udp_echo_script(24005)
         self.assertIn("sock.bind(('127.0.0.1', 24005))", script)
         self.assertIn("ZPANEL-GOST-UDP-PROBE:", script)
+        compile(script, "zpanel-udp-echo.py", "exec")
         unit = _udp_echo_unit_content(
             "/etc/zpanel-gost/test.udp-echo.py", "test-tunnel"
         )
