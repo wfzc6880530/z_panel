@@ -135,26 +135,44 @@ async def subscription_v2ray(
         ss_uri = f"ss://{encoded_password}@{jumphost.ip}:{jumphost.shadowsocks_port}#{jh_name}"
         uris.append(ss_uri)
 
-    for server in server_list:
-        # hysteria2://password@host:port?sni=fqdn#name
-        hy2_name = quote(f"{server.name}-Hysteria2")
-        hy2_uri = (
-            f"hysteria2://{user.hysteria2_password}@{server.fqdn}:{server.hysteria2_port}"
-            f"?sni={server.fqdn}&insecure=0#{hy2_name}"
-        )
-        uris.append(hy2_uri)
+    protocol_nodes_added = 0
 
-        # vless://uuid@ip:port?params#name
-        vless_name = quote(f"{server.name}-VLESS-Reality")
-        vless_uri = (
-            f"vless://{user.uuid}@{server.ip}:{server.reality_port}"
-            f"?encryption=none&flow=xtls-rprx-vision&security=reality"
-            f"&sni={server.reality_server_name}"
-            f"&fp=chrome&pbk={server.reality_public_key}"
-            f"&sid={server.reality_short_id}&type=tcp"
-            f"#{vless_name}"
-        )
-        uris.append(vless_uri)
+    for server in server_list:
+        if server.hysteria2_enabled and (
+            not server.nat_enabled
+            or (server.public_host and server.hysteria2_public_port)
+        ):
+            hy2_host = server.public_host if server.nat_enabled else server.fqdn
+            hy2_port = server.hysteria2_public_port if server.nat_enabled else server.hysteria2_port
+            # SNI remains the certificate domain, not the NAT connection host.
+            hy2_name = quote(f"{server.name}-Hysteria2")
+            hy2_uri = (
+                f"hysteria2://{user.hysteria2_password}@{hy2_host}:{hy2_port}"
+                f"?sni={server.fqdn}&insecure=0#{hy2_name}"
+            )
+            uris.append(hy2_uri)
+            protocol_nodes_added += 1
+
+        if server.vless_reality_enabled and (
+            not server.nat_enabled
+            or (server.public_host and server.vless_reality_public_port)
+        ):
+            vless_host = server.public_host if server.nat_enabled else server.ip
+            vless_port = server.vless_reality_public_port if server.nat_enabled else server.reality_port
+            vless_name = quote(f"{server.name}-VLESS-Reality")
+            vless_uri = (
+                f"vless://{user.uuid}@{vless_host}:{vless_port}"
+                f"?encryption=none&flow=xtls-rprx-vision&security=reality"
+                f"&sni={server.reality_server_name}"
+                f"&fp=chrome&pbk={server.reality_public_key}"
+                f"&sid={server.reality_short_id}&type=tcp"
+                f"#{vless_name}"
+            )
+            uris.append(vless_uri)
+            protocol_nodes_added += 1
+
+    if protocol_nodes_added == 0:
+        raise HTTPException(status_code=404, detail="No enabled protocol nodes available")
 
     content = base64.b64encode("\n".join(uris).encode()).decode()
 
