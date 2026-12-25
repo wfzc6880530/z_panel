@@ -299,6 +299,8 @@ def generate_clash_config(
                 k: v for k, v in provider_def.items()
                 if k in ("url", "type", "behavior", "interval")
             }
+            if not all_names and action == "Proxy":
+                action = "DIRECT"
             rules.append(f"RULE-SET,{geo_id},{action}")
 
     # Custom routing rules
@@ -312,7 +314,7 @@ def generate_clash_config(
         }
         for rule in sorted_rules:
             clash_type = match_type_map.get(rule.match_type, "DOMAIN-SUFFIX")
-            action = "Proxy" if rule.action == "proxy" else "DIRECT"
+            action = "Proxy" if rule.action == "proxy" and all_names else "DIRECT"
             rules.append(f"{clash_type},{rule.domain_pattern},{action}")
 
     # Default rules always at the end
