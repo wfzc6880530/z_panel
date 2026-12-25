@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.models import Server, User, CloudflareConfig, SSHKey
 from app.services import ssh
 from app.services.cloudflare import create_dns_record
+from app.services.dns_preflight import build_dns_preflight_script
 from app.services.singbox_config import generate_singbox_config, config_to_json
 from app.services.crypto import decrypt, encrypt
 from app.database import AsyncSessionLocal
@@ -92,6 +93,19 @@ async def _do_provision(server, cf_config, ssh_key, users):
         srv.host_key = host_key
         await db.commit()
     hk = host_key  # use for all subsequent calls
+
+    # Repair only IPv6 DNS servers which have no route, then verify ACME DNS.
+    # This runs before cleanup/config changes so a DNS failure leaves the VPS untouched.
+    logger.info(f"[{server.name}] Step 1a: Checking remote DNS for ACME")
+    await _set_progress(sid, "Checking DNS connectivity…")
+    dns_stdout, dns_stderr, dns_code = await ssh.run_command(
+        host, port, username, key_path, build_dns_preflight_script(),
+        timeout=45, known_host_key=hk,
+    )
+    if dns_code != 0:
+        detail = (dns_stderr or dns_stdout or "remote DNS preflight failed").strip()
+        raise RuntimeError(f"Remote DNS preflight failed: {detail[:700]}")
+    logger.info(f"[{server.name}] DNS preflight passed: {dns_stdout.strip()[-300:]}")
 
     logger.info(f"[{server.name}] Step 2: Cleaning up old install + deploying sing-box + grpcurl")
     await _set_progress(sid, "Installing sing-box…")
