@@ -30,13 +30,13 @@ class GostConfigTests(unittest.TestCase):
         self.jumphost = SimpleNamespace(ip="203.0.113.10")
 
     def test_generates_both_jumphost_listeners(self):
-        config = generate_jumphost_gost_config(self.tunnel, "x" * 32)
+        config = generate_jumphost_gost_config(self.tunnel, "x" * 32, "/tmp/gost.crt", "/tmp/gost.key")
         self.assertEqual([s["listener"]["type"] for s in config["services"]], ["tls", "quic"])
         self.assertTrue(all(s["handler"]["metadata"]["tunnel.direct"] for s in config["services"]))
 
     def test_generates_tcp_and_udp_forwarders(self):
         config = generate_server_gost_config(
-            self.tunnel, self.server, self.jumphost, "x" * 32
+            self.tunnel, self.server, self.jumphost, "x" * 32, "/tmp/gost.ca"
         )
         self.assertEqual([s["handler"]["type"] for s in config["services"]], ["rtcp", "rudp"])
         self.assertEqual(config["services"][0]["forwarder"]["nodes"][0]["addr"], "127.0.0.1:8443")
@@ -56,7 +56,7 @@ class GostConfigTests(unittest.TestCase):
 
     def test_secret_is_required(self):
         with self.assertRaisesRegex(ValueError, "auth_secret"):
-            generate_jumphost_gost_config(self.tunnel, "short")
+            generate_jumphost_gost_config(self.tunnel, "short", "/tmp/gost.crt", "/tmp/gost.key")
 
     def test_config_json_is_valid(self):
         config = generate_jumphost_gost_config(self.tunnel, "x" * 32)
