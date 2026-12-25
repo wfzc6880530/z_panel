@@ -51,14 +51,14 @@ def upgrade() -> None:
         "server_jumphost_tunnels",
         ["jumphost_id", "tcp_relay_port"],
         unique=True,
-        postgresql_where=sa.text("vless_reality_enabled IS TRUE AND tcp_relay_port IS NOT NULL"),
+        postgresql_where=sa.text("enabled IS TRUE AND vless_reality_enabled IS TRUE AND tcp_relay_port IS NOT NULL"),
     )
     op.create_index(
         "uq_sjt_jumphost_udp_port",
         "server_jumphost_tunnels",
         ["jumphost_id", "udp_relay_port"],
         unique=True,
-        postgresql_where=sa.text("hysteria2_enabled IS TRUE AND udp_relay_port IS NOT NULL"),
+        postgresql_where=sa.text("enabled IS TRUE AND hysteria2_enabled IS TRUE AND udp_relay_port IS NOT NULL"),
     )
     op.create_index(
         "ix_server_jumphost_tunnels_jumphost_id",
