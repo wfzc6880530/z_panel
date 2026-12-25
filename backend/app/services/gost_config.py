@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 from typing import Any
+from uuid import UUID
 
 
 GOST_VERSION = "3.3.3"
@@ -32,10 +33,10 @@ def _auth(tunnel_id: Any, auth_secret: str) -> dict[str, str]:
 
 
 def _tunnel_id(tunnel: Any) -> str:
-    value = str(tunnel.id)
-    if not re.fullmatch(r"[0-9a-fA-F-]{36}", value):
-        raise ValueError("Tunnel id must be a UUID")
-    return value
+    try:
+        return str(UUID(str(tunnel.id)))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("Tunnel id must be a UUID") from exc
 
 
 def _validate_common(tunnel: Any, auth_secret: str) -> tuple[str, dict[str, str]]:
@@ -208,7 +209,7 @@ def gost_config_to_json(config: dict[str, Any]) -> str:
 
 def gost_remote_paths(tunnel_id: Any) -> dict[str, str]:
     """Return Z Panel-owned paths; never overlap distro GOST or sing-box paths."""
-    safe_id = _tunnel_id(type("TunnelRef", (), {"id": tunnel_id})())
+    safe_id = str(UUID(str(tunnel_id)))
     return {
         "config": f"{_CONFIG_DIR}/{safe_id}.json",
         "unit": f"/etc/systemd/system/{_UNIT_PREFIX}-{safe_id}.service",
