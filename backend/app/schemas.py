@@ -346,6 +346,57 @@ class JumphostResponse(BaseModel):
         from_attributes = True
 
 
+# Server-to-jumphost GOST tunnel bindings
+class ServerJumphostTunnelCreate(BaseModel):
+    server_id: uuid.UUID
+    jumphost_id: uuid.UUID
+    enabled: bool = False
+    connection_mode: str = Field(default="reverse", pattern=r"^(auto|forward|reverse)$")
+    tcp_transport: str = Field(default="tls", pattern=r"^(tls|wss)$")
+    udp_transport: str = Field(default="quic", pattern=r"^(quic|dtls)$")
+    vless_reality_enabled: bool = True
+    hysteria2_enabled: bool = True
+    tcp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
+
+
+class ServerJumphostTunnelUpdate(BaseModel):
+    jumphost_id: Optional[uuid.UUID] = None
+    enabled: Optional[bool] = None
+    connection_mode: Optional[str] = Field(default=None, pattern=r"^(auto|forward|reverse)$")
+    tcp_transport: Optional[str] = Field(default=None, pattern=r"^(tls|wss)$")
+    udp_transport: Optional[str] = Field(default=None, pattern=r"^(quic|dtls)$")
+    vless_reality_enabled: Optional[bool] = None
+    hysteria2_enabled: Optional[bool] = None
+    tcp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_relay_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
+
+
+class ServerJumphostTunnelResponse(BaseModel):
+    id: uuid.UUID
+    server_id: uuid.UUID
+    jumphost_id: uuid.UUID
+    enabled: bool
+    connection_mode: str
+    tcp_transport: str
+    udp_transport: str
+    vless_reality_enabled: bool
+    hysteria2_enabled: bool
+    tcp_relay_port: Optional[int] = None
+    udp_relay_port: Optional[int] = None
+    auth_secret_configured: bool = False
+    status: str
+    status_message: Optional[str] = None
+    last_health_check: Optional[datetime] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
 # MTProxy install request
 class MtproxyInstallRequest(BaseModel):
     port: int = Field(default=443, ge=1, le=65535)
