@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import shlex
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -175,6 +176,25 @@ async def _install_gost(host, port, username, key_path, host_key) -> None:
     )
     if GOST_VERSION not in version_output:
         raise RuntimeError(f"Installed GOST version mismatch: {version_output[:200]}")
+
+
+def _lifecycle_command(action: str, paths: dict[str, str]) -> str:
+    """Build a command scoped to one Z Panel tunnel; shared binary/firewall stay intact."""
+    unit = shlex.quote(paths["unit_name"])
+    if action == "stop":
+        return f"systemctl stop {unit}"
+    if action == "restart":
+        return f"systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
+    if action == "uninstall":
+        owned_files = " ".join(
+            shlex.quote(paths[key])
+            for key in ("unit", "config", "cert", "key", "ca")
+        )
+        return (
+            f"systemctl disable --now {unit} >/dev/null 2>&1 || true; "
+            f"rm -f {owned_files}; systemctl daemon-reload"
+        )
+    raise ValueError(f"Unsupported GOST lifecycle action: {action}")
 
 
 def _unit_content(config_path: str, tunnel_id: str) -> str:
@@ -441,24 +461,8 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
 
         paths = gost_remote_paths(tunnel_uuid)
         for host, port, username, key_path, host_key in endpoints:
-            unit = paths["unit_name"]
-            if action == "stop":
-                command = f"systemctl stop {unit}"
-            elif action == "restart":
-                command = (
-                    f"systemctl restart {unit} && sleep 2 "
-                    f"&& systemctl is-active {unit}"
-                )
-            else:
-                # The binary is shared by all Z Panel tunnels and is deliberately retained.
-                # Firewall rules are also retained because they may predate this tunnel.
-                command = (
-                    f"systemctl disable --now {unit} >/dev/null 2>&1 || true; "
-                    f"rm -f {paths['unit']} {paths['config']} "
-                    f"{paths['cert']} {paths['key']} {paths['ca']}; "
-                    "systemctl daemon-reload"
-                )
-
+            # The shared binary and firewall rules are deliberately retained on uninstall.
+            command = _lifecycle_command(action, paths)
             output = await _run_checked(
                 host, port, username, key_path, host_key, command, timeout=45
             )
