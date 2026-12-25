@@ -6,7 +6,6 @@ service lifecycle are handled by the dedicated GOST deployer.
 from __future__ import annotations
 
 import json
-import re
 from typing import Any
 from uuid import UUID
 
