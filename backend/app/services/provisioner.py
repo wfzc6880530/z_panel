@@ -205,11 +205,18 @@ async def _do_provision(server, cf_config, ssh_key, users):
     await ssh.run_command(host, port, username, key_path, "systemctl daemon-reload", known_host_key=hk)
 
     logger.info(f"[{server.name}] Step 6: Configuring firewall")
-    ufw_script = (
-        f'if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then '
-        f"ufw allow {server.hysteria2_port}/udp && ufw allow {server.reality_port}/tcp; fi"
-    )
-    await ssh.run_command(host, port, username, key_path, ufw_script, known_host_key=hk)
+    firewall_rules = []
+    if server.hysteria2_enabled:
+        firewall_rules.append(f"ufw allow {server.hysteria2_port}/udp")
+    if server.vless_reality_enabled:
+        firewall_rules.append(f"ufw allow {server.reality_port}/tcp")
+
+    if firewall_rules:
+        ufw_script = (
+            f'if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then '
+            f"{' && '.join(firewall_rules)}; fi"
+        )
+        await ssh.run_command(host, port, username, key_path, ufw_script, known_host_key=hk)
 
     logger.info(f"[{server.name}] Step 7: Starting sing-box")
     await _set_progress(sid, "Starting sing-box…")
