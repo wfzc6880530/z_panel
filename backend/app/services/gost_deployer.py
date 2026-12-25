@@ -376,3 +376,110 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
     except Exception as exc:
         logger.exception("GOST tunnel deployment failed for %s", tunnel_id)
         await _set_status(tunnel_id, "error", f"GOST deployment failed: {str(exc)[:700]}")
+
+
+async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
+    """Stop, restart, or uninstall only this tunnel's Z Panel-owned systemd unit/files."""
+    if action not in ("stop", "restart", "uninstall"):
+        raise ValueError(f"Unsupported GOST lifecycle action: {action}")
+
+    try:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+            )
+            tunnel_row = result.scalar_one_or_none()
+            if not tunnel_row:
+                logger.warning("GOST tunnel %s no longer exists", tunnel_id)
+                return
+
+            server_result = await db.execute(
+                select(Server).where(Server.id == tunnel_row.server_id)
+            )
+            server_row = server_result.scalar_one_or_none()
+            jumphost_result = await db.execute(
+                select(Jumphost).where(Jumphost.id == tunnel_row.jumphost_id)
+            )
+            jumphost_row = jumphost_result.scalar_one_or_none()
+            if not server_row or not jumphost_row:
+                raise ValueError("The linked server or jumphost no longer exists")
+
+            server_key_result = await db.execute(
+                select(SSHKey).where(SSHKey.id == server_row.ssh_key_id)
+            )
+            jumphost_key_result = await db.execute(
+                select(SSHKey).where(SSHKey.id == jumphost_row.ssh_key_id)
+            )
+            server_key_row = server_key_result.scalar_one_or_none()
+            jumphost_key_row = jumphost_key_result.scalar_one_or_none()
+            if not server_key_row or not jumphost_key_row:
+                raise ValueError("SSH key record missing for one of the tunnel endpoints")
+            if not server_row.host_key or not jumphost_row.host_key:
+                raise ValueError("SSH host key has not been pinned for both tunnel endpoints")
+
+            tunnel_uuid = str(tunnel_row.id)
+            server = _snapshot(server_row, ("ip", "ssh_port", "ssh_user", "host_key"))
+            jumphost = _snapshot(jumphost_row, ("ip", "ssh_port", "ssh_user", "host_key"))
+            endpoints = [
+                (
+                    jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
+                    jumphost_key_row.private_key_path, jumphost.host_key,
+                ),
+                (
+                    server.ip, server.ssh_port, server.ssh_user,
+                    server_key_row.private_key_path, server.host_key,
+                ),
+            ]
+            tunnel_row.status = {
+                "stop": "stopping",
+                "restart": "restarting",
+                "uninstall": "uninstalling",
+            }[action]
+            tunnel_row.status_message = f"GOST {action} requested for both endpoints."
+            tunnel_row.last_health_check = None
+            await db.commit()
+
+        paths = gost_remote_paths(tunnel_uuid)
+        for host, port, username, key_path, host_key in endpoints:
+            unit = paths["unit_name"]
+            if action == "stop":
+                command = f"systemctl stop {unit}"
+            elif action == "restart":
+                command = (
+                    f"systemctl restart {unit} && sleep 2 "
+                    f"&& systemctl is-active {unit}"
+                )
+            else:
+                # The binary is shared by all Z Panel tunnels and is deliberately retained.
+                # Firewall rules are also retained because they may predate this tunnel.
+                command = (
+                    f"systemctl disable --now {unit} >/dev/null 2>&1 || true; "
+                    f"rm -f {paths['unit']} {paths['config']} "
+                    f"{paths['cert']} {paths['key']} {paths['ca']}; "
+                    "systemctl daemon-reload"
+                )
+
+            output = await _run_checked(
+                host, port, username, key_path, host_key, command, timeout=45
+            )
+            if action == "restart" and output.splitlines()[-1:] != ["active"]:
+                raise RuntimeError(f"{unit} is not active after restart on {host}")
+
+        final_status = {
+            "stop": "stopped",
+            "restart": "deployed",
+            "uninstall": "uninstalled",
+        }[action]
+        final_message = {
+            "stop": "GOST service stopped on both endpoints; configuration and files were retained.",
+            "restart": "GOST service restarted and active on both endpoints.",
+            "uninstall": (
+                "Z Panel GOST service units and per-tunnel files removed from both endpoints. "
+                "The shared GOST binary and firewall rules were retained."
+            ),
+        }[action]
+        await _set_status(tunnel_id, final_status, final_message)
+        logger.info("GOST tunnel %s action %s completed", tunnel_id, action)
+    except Exception as exc:
+        logger.exception("GOST tunnel %s action %s failed", tunnel_id, action)
+        await _set_status(tunnel_id, "error", f"GOST {action} failed: {str(exc)[:700]}")
