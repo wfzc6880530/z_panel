@@ -539,10 +539,19 @@ export default function Servers() {
                     <td>
                       <div className="font-mono text-xs">{mask(s.ip)}</div>
                       {s.fqdn && <div className="text-xs text-muted-foreground font-mono mt-0.5">{mask(s.fqdn)}</div>}
+                      {s.nat_enabled && s.public_host && <div className="text-xs text-sky-400 font-mono mt-0.5">NAT: {mask(s.public_host)}</div>}
                     </td>
                     <td className="text-xs font-mono text-muted-foreground">
-                      <div>Hy2: {s.hysteria2_port}/udp</div>
-                      <div>VLESS: {s.reality_port}/tcp</div>
+                      <div>
+                        Hy2: {s.hysteria2_enabled
+                          ? `${s.nat_enabled ? (s.hysteria2_public_port ?? '未配置') : s.hysteria2_port}/udp`
+                          : 'Off'}
+                      </div>
+                      <div>
+                        VLESS: {s.vless_reality_enabled
+                          ? `${s.nat_enabled ? (s.vless_reality_public_port ?? '未配置') : s.reality_port}/tcp`
+                          : 'Off'}
+                      </div>
                     </td>
                     <td>
                       {s.mtproxy_enabled ? (
