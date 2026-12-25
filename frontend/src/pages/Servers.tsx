@@ -8,6 +8,7 @@ import { formatRelativeTime } from '@/lib/utils'
 import { toast } from '@/components/Toaster'
 import { useMaskIPs } from '@/hooks/useMaskIPs'
 import TlsDomainInput from '@/components/TlsDomainInput'
+import ServerGostTunnel from '@/components/ServerGostTunnel'
 import { Eye, EyeOff, Plus, Layers, Shield, RefreshCw, X, AlertTriangle, Send, Copy, Check } from 'lucide-react'
 
 interface ServerFormData {
@@ -639,6 +640,11 @@ export default function Servers() {
                       </td>
                     </tr>
                   )}
+                  <tr>
+                    <td colSpan={7} className="!py-2">
+                      <ServerGostTunnel server={s} />
+                    </td>
+                  </tr>
                 </Fragment>
               ))}
               {servers?.length === 0 && (
