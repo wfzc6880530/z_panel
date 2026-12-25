@@ -127,6 +127,53 @@ class ServerTunnelApiSafetyTests(unittest.IsolatedAsyncioTestCase):
         db.delete.assert_not_awaited()
         db.commit.assert_not_awaited()
 
+    async def test_restart_and_uninstall_are_scoped_to_exact_tunnel(self):
+        for action, expected_status in (("restart", "restarting"), ("uninstall", "uninstalling")):
+            with self.subTest(action=action):
+                tunnel_id = uuid4()
+                tunnel = SimpleNamespace(
+                    id=tunnel_id, status="deployed", status_message=None,
+                    last_health_check=object(),
+                )
+                db = FakeSession(result=tunnel)
+                job = SimpleNamespace(job_id=f"gost-{action}-test")
+                pool = SimpleNamespace(enqueue_job=AsyncMock(return_value=job))
+
+                with patch.object(
+                    server_tunnels, "_get_arq_pool", new=AsyncMock(return_value=pool)
+                ):
+                    result = await server_tunnels._queue_gost_lifecycle_action(
+                        str(tunnel_id), action, db
+                    )
+
+                pool.enqueue_job.assert_awaited_once_with(
+                    "task_manage_server_tunnel",
+                    str(tunnel_id),
+                    action,
+                    _job_id=f"gost-{action}-{tunnel_id}",
+                )
+                self.assertEqual(result["status"], expected_status)
+                self.assertEqual(tunnel.status, expected_status)
+                db.commit.assert_awaited_once()
+
+    async def test_duplicate_lifecycle_job_does_not_change_tunnel_state(self):
+        tunnel_id = uuid4()
+        tunnel = SimpleNamespace(
+            id=tunnel_id, status="stopping", status_message="already queued",
+            last_health_check=object(),
+        )
+        db = FakeSession(result=tunnel)
+        pool = SimpleNamespace(enqueue_job=AsyncMock(return_value=None))
+
+        with patch.object(server_tunnels, "_get_arq_pool", new=AsyncMock(return_value=pool)):
+            result = await server_tunnels._queue_gost_lifecycle_action(
+                str(tunnel_id), "stop", db
+            )
+
+        self.assertEqual(result["status"], "stopping")
+        self.assertIsNotNone(tunnel.last_health_check)
+        db.commit.assert_not_awaited()
+
     async def test_lifecycle_action_is_queued_for_exact_tunnel(self):
         tunnel_id = uuid4()
         tunnel = SimpleNamespace(id=tunnel_id, status="deployed", status_message=None,
