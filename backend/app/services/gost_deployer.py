@@ -244,7 +244,6 @@ def _udp_echo_unit_content(script_path: str, tunnel_id: str) -> str:
         "Restart=always\n"
         "RestartSec=3s\n"
         "NoNewPrivileges=true\n"
-"
         "PrivateTmp=true\n"
         "ProtectSystem=strict\n"
         "ProtectHome=true\n"
