@@ -154,6 +154,7 @@ GOST 隧道部署应通过现有 SSH 密钥和 ARQ worker 异步执行：
 - TCP 检查跳板机与落地机 GOST unit、跳板机 TCP 隧道/转发监听端口，以及落地机到跳板机的 ESTABLISHED TCP 反向连接；状态 `connected` 仅代表隧道 TCP 连接和监听存在，不代表 VLESS Reality 握手或代理流量已端到端成功。
 - 新增独立 UDP 探测入口 `udp_probe_port`，由部署任务在跳板机 UDP 端口池中自动分配，并与同一跳板机现有 UDP relay/tunnel/probe 端口避让冲突。
 - 落地机部署每隧道独立的 loopback-only UDP echo helper 和 systemd unit；只绑定 `127.0.0.1`，只回显带有 Z Panel 探测前缀且长度受限的数据报。
+- 启用 UDP 探测时，跳板机和落地机都需要 Python 3；部署前会检查依赖，缺少时明确失败，不会自动安装系统软件。
 - 落地机 GOST 在现有 UDP 加密隧道上增加独立 RUDP 反向服务，目标指向落地机 loopback echo helper；跳板机侧反向入口也只绑定 loopback，不对公网开放。
 - 健康任务从跳板机本机向 loopback 探测入口发送随机 nonce，并要求收到完全相同的回包；该探测覆盖 GOST UDP/QUIC/DTLS 通道、RUDP 转发及落地机 echo helper，不向真实 Hysteria2 端口发送测试包。
 - UDP 检查只有在两端 GOST unit、跳板机 UDP tunnel/relay/probe 监听、落地机 echo unit 和 nonce 回环全部成功时才记为 `ok`；否则为 `failed`。TCP 状态仍为 `connected/failed/disabled`，UDP 为 `ok/failed/disabled`。
