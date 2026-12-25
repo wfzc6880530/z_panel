@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Circle, RefreshCw, Shield, Square, Trash2, Unplug } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, RefreshCw, Shield, Square, Trash2, Unplug } from 'lucide-react'
 import { useJumphosts } from '@/api/jumphosts'
 import {
-  ServerJumphostTunnel,
-  ServerJumphostTunnelPayload,
+    ServerJumphostTunnelPayload,
   useCreateServerTunnel,
   useDeleteServerTunnel,
   useRestartServerTunnel,
