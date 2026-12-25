@@ -183,10 +183,11 @@ def generate_clash_config(
         # ports and TLS/Reality identity settings remain untouched.
         public_host = server.public_host if server.nat_enabled else None
 
-        if server.hysteria2_enabled:
+        if server.hysteria2_enabled and (
+            not server.nat_enabled
+            or (public_host and server.hysteria2_public_port)
+        ):
             if server.nat_enabled:
-                if not public_host or not server.hysteria2_public_port:
-                    continue
                 hy2_host = public_host
                 hy2_port = server.hysteria2_public_port
             else:
@@ -206,10 +207,11 @@ def generate_clash_config(
             proxies.append(hy2_entry)
             hy2_names.append(hy2_entry["name"])
 
-        if server.vless_reality_enabled:
+        if server.vless_reality_enabled and (
+            not server.nat_enabled
+            or (public_host and server.vless_reality_public_port)
+        ):
             if server.nat_enabled:
-                if not public_host or not server.vless_reality_public_port:
-                    continue
                 vless_host = public_host
                 vless_port = server.vless_reality_public_port
             else:
