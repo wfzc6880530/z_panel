@@ -187,16 +187,19 @@ def _lifecycle_command(
     echo_unit = shlex.quote(paths["udp_echo_unit_name"])
     if action == "stop":
         command = f"systemctl stop {unit}"
-        if udp_enabled and include_echo:
+        if include_echo:
             command += f" && (systemctl stop {echo_unit} >/dev/null 2>&1 || true)"
         return command
     if action == "restart":
-        if udp_enabled and include_echo:
+        if include_echo and udp_enabled:
             return (
                 f"systemctl restart {echo_unit} && systemctl is-active {echo_unit} "
                 f"&& systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
             )
-        return f"systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
+        command = ""
+        if include_echo:
+            command = f"(systemctl stop {echo_unit} >/dev/null 2>&1 || true) && "
+        return command + f"systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
     if action == "uninstall":
         owned_files = " ".join(
             shlex.quote(paths[key])
@@ -467,9 +470,9 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
                     int(tunnel_row.udp_relay_port),
                     int(tunnel_row.udp_tunnel_port),
                 })
-                start_port = 40000 + (int(tunnel_row.id.hex[:8], 16) % 20000)
-                for offset in range(20000):
-                    candidate = 40000 + ((start_port - 40000 + offset) % 20000)
+                start_port = 20000 + (int(tunnel_row.id.hex[:8], 16) % 10000)
+                for offset in range(10000):
+                    candidate = 20000 + ((start_port - 20000 + offset) % 10000)
                     if candidate not in used_ports:
                         tunnel_row.udp_probe_port = candidate
                         break
