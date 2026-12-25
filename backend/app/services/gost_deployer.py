@@ -429,15 +429,23 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
             secret = decrypt(tunnel_row.auth_secret)
             if tunnel_row.hysteria2_enabled and tunnel_row.udp_probe_port is None:
                 allocated_result = await db.execute(
-                    select(ServerJumphostTunnel.udp_probe_port).where(
+                    select(
+                        ServerJumphostTunnel.udp_relay_port,
+                        ServerJumphostTunnel.udp_tunnel_port,
+                        ServerJumphostTunnel.udp_probe_port,
+                    ).where(
                         ServerJumphostTunnel.jumphost_id == tunnel_row.jumphost_id,
                         ServerJumphostTunnel.enabled.is_(True),
                         ServerJumphostTunnel.hysteria2_enabled.is_(True),
-                        ServerJumphostTunnel.udp_probe_port.is_not(None),
                         ServerJumphostTunnel.id != tunnel_row.id,
                     )
                 )
-                used_ports = {int(row[0]) for row in allocated_result.all()}
+                used_ports = {
+                    int(port)
+                    for row in allocated_result.all()
+                    for port in row
+                    if port is not None
+                }
                 used_ports.update({
                     int(tunnel_row.udp_relay_port),
                     int(tunnel_row.udp_tunnel_port),
