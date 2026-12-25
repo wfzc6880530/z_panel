@@ -180,17 +180,18 @@ async def _install_gost(host, port, username, key_path, host_key) -> None:
 
 def _lifecycle_command(
     action: str, paths: dict[str, str], udp_enabled: bool = True,
+    include_echo: bool = True,
 ) -> str:
     """Manage this tunnel and its optional loopback-only UDP echo probe unit."""
     unit = shlex.quote(paths["unit_name"])
     echo_unit = shlex.quote(paths["udp_echo_unit_name"])
     if action == "stop":
         command = f"systemctl stop {unit}"
-        if udp_enabled:
+        if udp_enabled and include_echo:
             command += f" && (systemctl stop {echo_unit} >/dev/null 2>&1 || true)"
         return command
     if action == "restart":
-        if udp_enabled:
+        if udp_enabled and include_echo:
             return (
                 f"systemctl restart {echo_unit} && systemctl is-active {echo_unit} "
                 f"&& systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
@@ -201,13 +202,16 @@ def _lifecycle_command(
             shlex.quote(paths[key])
             for key in (
                 "unit", "config", "cert", "key", "ca",
-                "udp_echo_unit", "udp_echo_script",
+            "udp_echo_unit", "udp_echo_script",
             )
         )
         return (
             f"systemctl disable --now {unit} >/dev/null 2>&1 || true; "
-            f"systemctl disable --now {echo_unit} >/dev/null 2>&1 || true; "
-            f"rm -f {owned_files}; systemctl daemon-reload"
+            + (
+                f"systemctl disable --now {echo_unit} >/dev/null 2>&1 || true; "
+                if include_echo else ""
+            )
+            + f"rm -f {owned_files}; systemctl daemon-reload"
         )
     raise ValueError(f"Unsupported GOST lifecycle action: {action}")
 
@@ -503,6 +507,12 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
                 paths["key"]: (key_pem, "0600"),
             },
         )
+        if tunnel.hysteria2_enabled:
+            await _deploy_udp_echo(
+                server.ip, server.ssh_port, server.ssh_user,
+                server_key_path, server.host_key, str(tunnel.id),
+                int(tunnel.udp_probe_port),
+            )
         await _deploy_endpoint(
             host=server.ip, port=server.ssh_port, username=server.ssh_user,
             key_path=server_key_path, host_key=server.host_key,
