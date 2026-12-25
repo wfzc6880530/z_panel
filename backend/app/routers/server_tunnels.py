@@ -253,6 +253,74 @@ async def sync_server_tunnel(
     }
 
 
+async def _queue_gost_lifecycle_action(
+    tunnel_id: str,
+    action: str,
+    db: AsyncSession,
+):
+    result = await db.execute(
+        select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+    )
+    tunnel = result.scalar_one_or_none()
+    if not tunnel:
+        raise HTTPException(status_code=404, detail="Tunnel binding not found")
+
+    pool = await _get_arq_pool()
+    job = await pool.enqueue_job(
+        "task_manage_server_tunnel",
+        str(tunnel.id),
+        action,
+        _job_id=f"gost-{action}-{tunnel.id}",
+    )
+    if job is None:
+        return {
+            "message": f"GOST {action} task is already queued or running.",
+            "status": tunnel.status,
+            "job_id": None,
+        }
+
+    tunnel.status = {
+        "stop": "stopping",
+        "restart": "restarting",
+        "uninstall": "uninstalling",
+    }[action]
+    tunnel.status_message = f"GOST {action} queued for both endpoints."
+    tunnel.last_health_check = None
+    await db.commit()
+    return {
+        "message": f"GOST {action} queued for both endpoints.",
+        "status": tunnel.status,
+        "job_id": job.job_id,
+    }
+
+
+@router.post("/{tunnel_id}/stop")
+async def stop_server_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle_action(tunnel_id, "stop", db)
+
+
+@router.post("/{tunnel_id}/restart")
+async def restart_server_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle_action(tunnel_id, "restart", db)
+
+
+@router.post("/{tunnel_id}/uninstall")
+async def uninstall_server_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle_action(tunnel_id, "uninstall", db)
+
+
 @router.delete("/{tunnel_id}")
 async def delete_server_tunnel(
     tunnel_id: str,
@@ -265,6 +333,14 @@ async def delete_server_tunnel(
     tunnel = result.scalar_one_or_none()
     if not tunnel:
         raise HTTPException(status_code=404, detail="Tunnel binding not found")
+    if tunnel.status not in ("unconfigured", "uninstalled"):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Remote GOST may still exist. Run the uninstall action on both endpoints "
+                "and wait for status=uninstalled before deleting this binding."
+            ),
+        )
     await db.delete(tunnel)
     await db.commit()
-    return {"message": "Tunnel binding deleted from panel configuration; remote GOST was not changed."}
+    return {"message": "Tunnel binding deleted; remote Z Panel GOST files were already uninstalled."}
