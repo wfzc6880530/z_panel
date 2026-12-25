@@ -143,8 +143,8 @@ async def harden_server(server_id: str) -> None:
             username=server.ssh_user,
             key_path=ssh_key.private_key_path,
             hk=server.host_key,
-            tcp_ports=[server.reality_port],
-            udp_ports=[server.hysteria2_port],
+            tcp_ports=[server.reality_port] if server.vless_reality_enabled else [],
+            udp_ports=[server.hysteria2_port] if server.hysteria2_enabled else [],
             set_progress=_set_server_progress,
             model_class=Server,
         )
