@@ -36,7 +36,8 @@ class GostHealthInspectionTests(unittest.TestCase):
 
     def test_landing_script_checks_persistent_tcp_reverse_link(self):
         command = _health_shell_script(
-            "zpanel-gost-123.service", self.tunnel, "203.0.113.10", "server"
+            "zpanel-gost-123.service", self.tunnel, "203.0.113.10", "server",
+            "zpanel-gost-udp-echo-123.service",
         )
         self.assertIn("state established", command)
         self.assertIn("203.0.113.10", command)
