@@ -105,7 +105,10 @@ async def create_server_tunnel(
         body.udp_relay_port,
     )
     await _check_port_conflicts(
-        db, body.jumphost_id, body.tcp_relay_port, body.udp_relay_port
+        db,
+        body.jumphost_id,
+        body.tcp_relay_port if body.vless_reality_enabled else None,
+        body.udp_relay_port if body.hysteria2_enabled else None,
     )
 
     values = body.model_dump(exclude={"auth_secret"})
@@ -158,7 +161,11 @@ async def update_server_tunnel(
     udp_port = updates.get("udp_relay_port", tunnel.udp_relay_port)
     _validate_enabled_ports(enabled, reality_enabled, hy2_enabled, tcp_port, udp_port)
     await _check_port_conflicts(
-        db, new_jumphost_id, tcp_port, udp_port, exclude_id=tunnel.id
+        db,
+        new_jumphost_id,
+        tcp_port if reality_enabled else None,
+        udp_port if hy2_enabled else None,
+        exclude_id=tunnel.id,
     )
 
     secret = updates.pop("auth_secret", None)
