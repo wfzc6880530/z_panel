@@ -625,7 +625,10 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
         await _set_status(tunnel_id, "error", f"GOST {action} failed: {str(exc)[:700]}")
 
 
-def _health_shell_script(unit_name: str, tunnel: Any, jumphost_ip: str, side: str) -> str:
+def _health_shell_script(
+    unit_name: str, tunnel: Any, jumphost_ip: str, side: str,
+    udp_echo_unit_name: str | None = None,
+) -> str:
     """Build read-only checks for this tunnel's unit and listener sockets."""
     unit = shlex.quote(unit_name)
     lines = [
@@ -637,6 +640,7 @@ def _health_shell_script(unit_name: str, tunnel: Any, jumphost_ip: str, side: st
             ("tcp_relay_listener", "tcp_relay_port", "tcp"),
             ("udp_tunnel_listener", "udp_tunnel_port", "udp"),
             ("udp_relay_listener", "udp_relay_port", "udp"),
+            ("udp_probe_listener", "udp_probe_port", "udp"),
         )
         for key, field, proto in checks:
             port = getattr(tunnel, field)
@@ -648,6 +652,11 @@ def _health_shell_script(unit_name: str, tunnel: Any, jumphost_ip: str, side: st
                 " | grep -q . && echo listening || echo missing"
             )
     else:
+        if tunnel.hysteria2_enabled and udp_echo_unit_name:
+            echo_unit = shlex.quote(udp_echo_unit_name)
+            lines.append(
+                f"printf 'udp_echo_unit='; systemctl is-active {echo_unit} 2>/dev/null || true"
+            )
         if tunnel.vless_reality_enabled and tunnel.tcp_tunnel_port is not None:
             ip = shlex.quote(jumphost_ip)
             port = int(tunnel.tcp_tunnel_port)
@@ -704,6 +713,7 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
         tunnel = _snapshot(tunnel_row, (
             "enabled", "vless_reality_enabled", "hysteria2_enabled",
             "tcp_tunnel_port", "tcp_relay_port", "udp_tunnel_port", "udp_relay_port",
+            "udp_probe_port",
         ))
         server = _snapshot(server_row, (
             "ip", "ssh_port", "ssh_user", "host_key",
@@ -731,7 +741,9 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
             raise RuntimeError((jump_stderr or jump_stdout or "jumphost health command failed").strip())
         jump_state = _parse_health_output(jump_stdout)
 
-        server_command = _health_shell_script(unit_name, tunnel, jumphost.ip, "server")
+        server_command = _health_shell_script(
+            unit_name, tunnel, jumphost.ip, "server", paths["udp_echo_unit_name"],
+        )
         server_stdout, server_stderr, server_code = await ssh.run_command(
             server.ip, server.ssh_port, server.ssh_user,
             server_key_path, server_command, timeout=20,
@@ -772,23 +784,38 @@ async def _check_one_server_tunnel_health(tunnel_id: str) -> None:
             udp_checks = (
                 jump_state.get("udp_tunnel_listener") == "listening",
                 jump_state.get("udp_relay_listener") == "listening",
+                jump_state.get("udp_probe_listener") == "listening",
+                server_state.get("udp_echo_unit") == "active",
                 both_units_active,
             )
-            # UDP socket presence does not prove a QUIC/DTLS peer association or
-            # successful Hysteria2 payload forwarding. Keep this explicitly unverified.
-            udp_status = "unverified" if all(udp_checks) else "failed"
-            if udp_status == "unverified":
+            probe_ok = False
+            if all(udp_checks):
+                probe_stdout, probe_stderr, probe_code = await ssh.run_command(
+                    jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
+                    jumphost_key_path, _udp_probe_command(int(tunnel.udp_probe_port)),
+                    timeout=12, known_host_key=jumphost.host_key,
+                )
+                probe_ok = probe_code == 0 and "udp_probe=ok" in probe_stdout
+                if not probe_ok:
+                    details.append(
+                        "UDP echo probe failed: "
+                        + (probe_stderr or probe_stdout or "no matching response").strip()[:300]
+                    )
+            udp_status = "ok" if all(udp_checks) and probe_ok else "failed"
+            if udp_status == "ok":
                 details.append(
-                    "UDP services and jumphost listeners are present; UDP/QUIC "
-                    "end-to-end payload forwarding is not verified by SSH socket checks."
+                    "UDP datagram challenge completed a matching echo round trip through "
+                    "the GOST tunnel to the landing host's loopback probe service."
                 )
             else:
                 details.append(
                     "UDP check failed: "
                     f"jumphost unit={jump_state.get('unit')}, "
                     f"landing unit={server_state.get('unit')}, "
+                    f"echo unit={server_state.get('udp_echo_unit')}, "
                     f"tunnel listener={jump_state.get('udp_tunnel_listener')}, "
-                    f"relay listener={jump_state.get('udp_relay_listener')}"
+                    f"relay listener={jump_state.get('udp_relay_listener')}, "
+                    f"probe listener={jump_state.get('udp_probe_listener')}"
                 )
     except Exception as exc:
         message = str(exc)[:500]
