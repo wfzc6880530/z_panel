@@ -47,7 +47,6 @@ class GostHealthInspectionTests(unittest.TestCase):
         self.assertEqual(parsed["tcp_tunnel_listener"], "listening")
         self.assertEqual(parsed["udp_relay_listener"], "missing")
 
-
 class GostLifecycleCommandTests(unittest.TestCase):
     def setUp(self):
         self.paths = gost_remote_paths("12345678-1234-5678-1234-567812345678")
