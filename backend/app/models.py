@@ -249,6 +249,12 @@ class ServerJumphostTunnel(Base):
             unique=True,
             postgresql_where=text("enabled IS TRUE AND hysteria2_enabled IS TRUE AND udp_tunnel_port IS NOT NULL"),
         ),
+            "uq_sjt_jumphost_udp_probe_port",
+            "jumphost_id",
+            "udp_probe_port",
+            unique=True,
+            postgresql_where=text("enabled IS TRUE AND hysteria2_enabled IS TRUE AND udp_probe_port IS NOT NULL"),
+        ),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -275,6 +281,8 @@ class ServerJumphostTunnel(Base):
     # Encrypted transport listener ports used by the landing server to connect back.
     tcp_tunnel_port = Column(Integer, nullable=True)
     udp_tunnel_port = Column(Integer, nullable=True)
+    # Loopback-only UDP echo path used to verify real datagram round trips.
+    udp_probe_port = Column(Integer, nullable=True)
     auth_secret = Column(Text, nullable=True)  # Fernet-encrypted; never returned by API
     status = Column(String(20), nullable=False, default="unconfigured", server_default="unconfigured")
     status_message = Column(Text, nullable=True)
