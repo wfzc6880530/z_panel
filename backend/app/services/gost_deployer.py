@@ -515,6 +515,14 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
             tunnel, server, jumphost, secret, paths["ca"]
         )
 
+        if tunnel.hysteria2_enabled:
+            await _run_checked(
+                jumphost.ip, jumphost.ssh_port, jumphost.ssh_user,
+                jumphost_key_path, jumphost.host_key,
+                "command -v python3 >/dev/null 2>&1",
+                timeout=10,
+            )
+
         jump_ports: list[tuple[int, str]] = []
         if tunnel.vless_reality_enabled:
             jump_ports.extend([
