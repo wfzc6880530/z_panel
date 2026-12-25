@@ -46,6 +46,7 @@ async def _check_port_conflicts(
     udp_port,
     tcp_tunnel_port,
     udp_tunnel_port,
+    udp_probe_port,
     exclude_id=None,
 ):
     tcp_candidates = {port for port in (tcp_port, tcp_tunnel_port) if port is not None}
@@ -65,14 +66,15 @@ async def _check_port_conflicts(
                 detail=f"TCP port {candidate} is already allocated on this jumphost",
             )
 
-    udp_candidates = {port for port in (udp_port, udp_tunnel_port) if port is not None}
+    udp_candidates = {port for port in (udp_port, udp_tunnel_port, udp_probe_port) if port is not None}
     for candidate in udp_candidates:
         query = select(ServerJumphostTunnel).where(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
             ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.hysteria2_enabled.is_(True),
             (ServerJumphostTunnel.udp_relay_port == candidate)
-            | (ServerJumphostTunnel.udp_tunnel_port == candidate),
+            | (ServerJumphostTunnel.udp_tunnel_port == candidate)
+            | (ServerJumphostTunnel.udp_probe_port == candidate),
         )
         if exclude_id:
             query = query.where(ServerJumphostTunnel.id != exclude_id)
@@ -85,7 +87,7 @@ async def _check_port_conflicts(
 
 def _validate_enabled_ports(
     enabled, reality_enabled, hy2_enabled,
-    tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port,
+    tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port, udp_probe_port,
 ):
     if enabled and not reality_enabled and not hy2_enabled:
         raise HTTPException(status_code=400, detail="Enable at least one forwarded protocol")
@@ -103,6 +105,9 @@ def _validate_enabled_ports(
         raise HTTPException(status_code=400, detail="TCP relay and tunnel listener ports must be different")
     if enabled and hy2_enabled and udp_port == udp_tunnel_port:
         raise HTTPException(status_code=400, detail="UDP relay and tunnel listener ports must be different")
+    if enabled and hy2_enabled and udp_probe_port is not None:
+        if udp_probe_port in (udp_port, udp_tunnel_port):
+            raise HTTPException(status_code=400, detail="UDP probe port must differ from relay and tunnel listener ports")
 
 
 @router.get("", response_model=List[ServerJumphostTunnelResponse])
@@ -137,6 +142,7 @@ async def create_server_tunnel(
         body.udp_relay_port,
         body.tcp_tunnel_port,
         body.udp_tunnel_port,
+        body.udp_probe_port,
     )
     await _check_port_conflicts(
         db,
@@ -145,6 +151,7 @@ async def create_server_tunnel(
         body.udp_relay_port if body.enabled and body.hysteria2_enabled else None,
         body.tcp_tunnel_port if body.enabled and body.vless_reality_enabled else None,
         body.udp_tunnel_port if body.enabled and body.hysteria2_enabled else None,
+        body.udp_probe_port if body.enabled and body.hysteria2_enabled else None,
     )
 
     values = body.model_dump(exclude={"auth_secret"})
@@ -197,9 +204,10 @@ async def update_server_tunnel(
     udp_port = updates.get("udp_relay_port", tunnel.udp_relay_port)
     tcp_tunnel_port = updates.get("tcp_tunnel_port", tunnel.tcp_tunnel_port)
     udp_tunnel_port = updates.get("udp_tunnel_port", tunnel.udp_tunnel_port)
+    udp_probe_port = updates.get("udp_probe_port", tunnel.udp_probe_port)
     _validate_enabled_ports(
         enabled, reality_enabled, hy2_enabled,
-        tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port,
+        tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port, udp_probe_port,
     )
     await _check_port_conflicts(
         db,
@@ -208,6 +216,7 @@ async def update_server_tunnel(
         udp_port if enabled and hy2_enabled else None,
         tcp_tunnel_port if enabled and reality_enabled else None,
         udp_tunnel_port if enabled and hy2_enabled else None,
+        udp_probe_port if enabled and hy2_enabled else None,
         exclude_id=tunnel.id,
     )
 
