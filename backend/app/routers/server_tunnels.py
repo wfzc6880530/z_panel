@@ -41,6 +41,8 @@ async def _check_port_conflicts(
     jumphost_id,
     tcp_port,
     udp_port,
+    tcp_tunnel_port,
+    udp_tunnel_port,
     exclude_id=None,
 ):
     if tcp_port is not None:
@@ -48,7 +50,8 @@ async def _check_port_conflicts(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
             ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.vless_reality_enabled.is_(True),
-            ServerJumphostTunnel.tcp_relay_port == tcp_port,
+            (ServerJumphostTunnel.tcp_relay_port == tcp_port)
+            | (ServerJumphostTunnel.tcp_tunnel_port == tcp_port),
         )
         if exclude_id:
             query = query.where(ServerJumphostTunnel.id != exclude_id)
@@ -60,7 +63,8 @@ async def _check_port_conflicts(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
             ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.hysteria2_enabled.is_(True),
-            ServerJumphostTunnel.udp_relay_port == udp_port,
+            (ServerJumphostTunnel.udp_relay_port == udp_port)
+            | (ServerJumphostTunnel.udp_tunnel_port == udp_port),
         )
         if exclude_id:
             query = query.where(ServerJumphostTunnel.id != exclude_id)
@@ -68,11 +72,24 @@ async def _check_port_conflicts(
             raise HTTPException(status_code=409, detail=f"UDP relay port {udp_port} is already allocated on this jumphost")
 
 
-def _validate_enabled_ports(enabled, reality_enabled, hy2_enabled, tcp_port, udp_port):
-    if enabled and reality_enabled and tcp_port is None:
-        raise HTTPException(status_code=400, detail="TCP relay port is required when VLESS Reality forwarding is enabled")
-    if enabled and hy2_enabled and udp_port is None:
-        raise HTTPException(status_code=400, detail="UDP relay port is required when Hysteria2 forwarding is enabled")
+def _validate_enabled_ports(
+    enabled, reality_enabled, hy2_enabled,
+    tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port,
+):
+    if enabled and reality_enabled:
+        if tcp_port is None:
+            raise HTTPException(status_code=400, detail="TCP relay port is required when VLESS Reality forwarding is enabled")
+        if tcp_tunnel_port is None:
+            raise HTTPException(status_code=400, detail="TCP tunnel listener port is required when VLESS Reality forwarding is enabled")
+    if enabled and hy2_enabled:
+        if udp_port is None:
+            raise HTTPException(status_code=400, detail="UDP relay port is required when Hysteria2 forwarding is enabled")
+        if udp_tunnel_port is None:
+            raise HTTPException(status_code=400, detail="UDP tunnel listener port is required when Hysteria2 forwarding is enabled")
+    if enabled and reality_enabled and tcp_port == tcp_tunnel_port:
+        raise HTTPException(status_code=400, detail="TCP relay and tunnel listener ports must be different")
+    if enabled and hy2_enabled and udp_port == udp_tunnel_port:
+        raise HTTPException(status_code=400, detail="UDP relay and tunnel listener ports must be different")
 
 
 @router.get("", response_model=List[ServerJumphostTunnelResponse])
@@ -105,12 +122,16 @@ async def create_server_tunnel(
         body.hysteria2_enabled,
         body.tcp_relay_port,
         body.udp_relay_port,
+        body.tcp_tunnel_port,
+        body.udp_tunnel_port,
     )
     await _check_port_conflicts(
         db,
         body.jumphost_id,
         body.tcp_relay_port if body.enabled and body.vless_reality_enabled else None,
         body.udp_relay_port if body.enabled and body.hysteria2_enabled else None,
+        body.tcp_tunnel_port if body.enabled and body.vless_reality_enabled else None,
+        body.udp_tunnel_port if body.enabled and body.hysteria2_enabled else None,
     )
 
     values = body.model_dump(exclude={"auth_secret"})
@@ -161,12 +182,19 @@ async def update_server_tunnel(
     hy2_enabled = updates.get("hysteria2_enabled", tunnel.hysteria2_enabled)
     tcp_port = updates.get("tcp_relay_port", tunnel.tcp_relay_port)
     udp_port = updates.get("udp_relay_port", tunnel.udp_relay_port)
-    _validate_enabled_ports(enabled, reality_enabled, hy2_enabled, tcp_port, udp_port)
+    tcp_tunnel_port = updates.get("tcp_tunnel_port", tunnel.tcp_tunnel_port)
+    udp_tunnel_port = updates.get("udp_tunnel_port", tunnel.udp_tunnel_port)
+    _validate_enabled_ports(
+        enabled, reality_enabled, hy2_enabled,
+        tcp_port, udp_port, tcp_tunnel_port, udp_tunnel_port,
+    )
     await _check_port_conflicts(
         db,
         new_jumphost_id,
         tcp_port if enabled and reality_enabled else None,
         udp_port if enabled and hy2_enabled else None,
+        tcp_tunnel_port if enabled and reality_enabled else None,
+        udp_tunnel_port if enabled and hy2_enabled else None,
         exclude_id=tunnel.id,
     )
 
