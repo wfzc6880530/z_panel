@@ -165,8 +165,9 @@ async def _install_gost(host, port, username, key_path, host_key) -> None:
         f"curl -fsSL --retry 3 {url!r} -o \"$TMP_DIR/gost.tar.gz\"; "
         f"echo '{checksum}  '\"$TMP_DIR/gost.tar.gz\" | sha256sum -c -; "
         "tar -xzf \"$TMP_DIR/gost.tar.gz\" -C \"$TMP_DIR\"; "
-        "test -x \"$TMP_DIR/gost\"; "
-        "install -m 0755 \"$TMP_DIR/gost\" /usr/local/bin/zpanel-gost; "
+        "GOST_BIN=$(find \"$TMP_DIR\" -type f -name gost -perm /111 | head -n 1); "
+        "test -n \"$GOST_BIN\"; "
+        "install -m 0755 \"$GOST_BIN\" /usr/local/bin/zpanel-gost; "
         "/usr/local/bin/zpanel-gost -V"
     )
     version_output = await _run_checked(
