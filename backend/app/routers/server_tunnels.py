@@ -1,12 +1,9 @@
-"""Server-to-jumphost GOST tunnel binding API.
-
-This router manages desired configuration only. It does not install, start, stop,
-or modify GOST on either remote host.
-"""
+"""Server-to-jumphost GOST tunnel binding and deployment API."""
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
+from arq.connections import create_pool
 
 from app.database import get_db
 from app.deps import get_current_user
@@ -22,8 +19,14 @@ from app.schemas import (
     ServerJumphostTunnelResponse,
 )
 from app.services.crypto import encrypt
+from app.config import settings
 
 router = APIRouter()
+
+
+async def _get_arq_pool():
+    from app.worker import _parse_redis_url
+    return await create_pool(_parse_redis_url(settings.REDIS_URL))
 
 
 async def _validate_references(db: AsyncSession, server_id, jumphost_id):
@@ -213,6 +216,39 @@ async def update_server_tunnel(
     await db.commit()
     await db.refresh(tunnel)
     return tunnel
+
+
+@router.post("/{tunnel_id}/sync")
+async def sync_server_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(ServerJumphostTunnel).where(ServerJumphostTunnel.id == tunnel_id)
+    )
+    tunnel = result.scalar_one_or_none()
+    if not tunnel:
+        raise HTTPException(status_code=404, detail="Tunnel binding not found")
+    if not tunnel.enabled:
+        raise HTTPException(status_code=400, detail="Enable the tunnel binding before synchronizing")
+    if not tunnel.auth_secret:
+        raise HTTPException(status_code=400, detail="Configure the GOST authentication secret before synchronizing")
+
+    pool = await _get_arq_pool()
+    job = await pool.enqueue_job(
+        "task_deploy_server_tunnel",
+        str(tunnel.id),
+        _job_id=f"gost-deploy-{tunnel.id}",
+    )
+    tunnel.status = "queued"
+    tunnel.status_message = "GOST deployment has been queued for both endpoints."
+    await db.commit()
+    return {
+        "message": "GOST deployment queued for the jumphost and landing server.",
+        "status": "queued",
+        "job_id": job.job_id if job else None,
+    }
 
 
 @router.delete("/{tunnel_id}")
