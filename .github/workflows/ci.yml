@@ -21,7 +21,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://ci:ci@127.0.0.1:5432/zpanel
       SECRET_KEY: ci-only-secret-key-not-for-production
-      FERNET_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+      ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
