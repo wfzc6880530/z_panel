@@ -13,6 +13,9 @@ import { Eye, EyeOff, Plus, Layers, Shield, RefreshCw, X, AlertTriangle, Send, C
 interface ServerFormData {
   name: string; ip: string; ssh_port: number; ssh_user: string
   ssh_key_id: string; cf_config_id: string
+  nat_enabled: boolean; public_host: string
+  hysteria2_enabled: boolean; hysteria2_public_port: number | null
+  vless_reality_enabled: boolean; vless_reality_public_port: number | null
   hysteria2_port: number; reality_port: number
   reality_dest: string; reality_server_name: string
   subdomain_prefix: string
@@ -56,6 +59,38 @@ function ServerFormFields({ f, setF, sshKeys, cfConfigs }: {
           <option value="">Select...</option>
           {cfConfigs?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
+      </div>
+      <div className="col-span-2 rounded-lg border border-border/60 p-3 space-y-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={f.nat_enabled} onChange={e => setF({...f, nat_enabled: e.target.checked})} />
+          NAT Mode
+        </label>
+        {f.nat_enabled && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <label className="block text-xs font-medium mb-1 text-muted-foreground">Public Host (IPv4 or domain)</label>
+              <input value={f.public_host} onChange={e => setF({...f, public_host: e.target.value})} className="input-glass font-mono" placeholder="nat.example.com" required />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1 text-muted-foreground">Hysteria2 Public UDP Port</label>
+              <input type="number" min="1" max="65535" value={f.hysteria2_public_port ?? ''} onChange={e => setF({...f, hysteria2_public_port: e.target.value ? +e.target.value : null})} className="input-glass" required={f.hysteria2_enabled} />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1 text-muted-foreground">VLESS Reality Public TCP Port</label>
+              <input type="number" min="1" max="65535" value={f.vless_reality_public_port ?? ''} onChange={e => setF({...f, vless_reality_public_port: e.target.value ? +e.target.value : null})} className="input-glass" required={f.vless_reality_enabled} />
+            </div>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={f.hysteria2_enabled} onChange={e => setF({...f, hysteria2_enabled: e.target.checked})} />
+            Enable Hysteria2
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={f.vless_reality_enabled} onChange={e => setF({...f, vless_reality_enabled: e.target.checked})} />
+            Enable VLESS-Reality
+          </label>
+        </div>
       </div>
       <div>
         <label className="block text-xs font-medium mb-1 text-muted-foreground">Subdomain Prefix</label>
@@ -111,6 +146,9 @@ export default function Servers() {
   const [form, setForm] = useState({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root',
     ssh_key_id: '', cf_config_id: '',
+    nat_enabled: false, public_host: '',
+    hysteria2_enabled: true, hysteria2_public_port: null,
+    vless_reality_enabled: true, vless_reality_public_port: null,
     hysteria2_port: 443, reality_port: 443,
     reality_dest: 'dl.google.com:443', reality_server_name: 'dl.google.com',
     subdomain_prefix: '',
@@ -119,6 +157,9 @@ export default function Servers() {
   const [editForm, setEditForm] = useState({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root',
     ssh_key_id: '', cf_config_id: '',
+    nat_enabled: false, public_host: '',
+    hysteria2_enabled: true, hysteria2_public_port: null,
+    vless_reality_enabled: true, vless_reality_public_port: null,
     hysteria2_port: 443, reality_port: 443,
     reality_dest: '', reality_server_name: '',
     subdomain_prefix: '',
@@ -138,6 +179,9 @@ export default function Servers() {
   const resetForm = () => setForm({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root',
     ssh_key_id: '', cf_config_id: '',
+    nat_enabled: false, public_host: '',
+    hysteria2_enabled: true, hysteria2_public_port: null,
+    vless_reality_enabled: true, vless_reality_public_port: null,
     hysteria2_port: 443, reality_port: 443,
     reality_dest: 'dl.google.com:443', reality_server_name: 'dl.google.com',
     subdomain_prefix: '',
@@ -163,6 +207,11 @@ export default function Servers() {
     setEditForm({
       name: s.name, ip: s.ip, ssh_port: s.ssh_port, ssh_user: s.ssh_user,
       ssh_key_id: s.ssh_key_id, cf_config_id: s.cf_config_id,
+      nat_enabled: s.nat_enabled, public_host: s.public_host || '',
+      hysteria2_enabled: s.hysteria2_enabled,
+      hysteria2_public_port: s.hysteria2_public_port,
+      vless_reality_enabled: s.vless_reality_enabled,
+      vless_reality_public_port: s.vless_reality_public_port,
       hysteria2_port: s.hysteria2_port, reality_port: s.reality_port,
       reality_dest: s.reality_dest, reality_server_name: s.reality_server_name,
       subdomain_prefix: s.subdomain_prefix || '',
