@@ -152,9 +152,13 @@ GOST 隧道部署应通过现有 SSH 密钥和 ARQ worker 异步执行：
 - 卸载时保留多个隧道共用的 GOST 二进制，以及可能由管理员预先创建的防火墙规则，避免误删其他服务依赖。
 - 已新增 `tcp_health_status`、`udp_health_status` 字段，并由现有每分钟 ARQ 健康检查任务定期巡检已部署隧道。
 - TCP 检查跳板机与落地机 GOST unit、跳板机 TCP 隧道/转发监听端口，以及落地机到跳板机的 ESTABLISHED TCP 反向连接；状态 `connected` 仅代表隧道 TCP 连接和监听存在，不代表 VLESS Reality 握手或代理流量已端到端成功。
-- UDP 检查两端 GOST unit 和跳板机 UDP 隧道/转发监听端口；由于仅凭 SSH/UDP socket 状态不能证明 QUIC/DTLS 数据报端到端转发，正常时状态明确记为 `unverified`，不冒充健康。
-- 检查结果分别记录为 TCP `connected/failed/disabled`、UDP `unverified/failed/disabled`；任一启用协议失败时总状态为 `degraded`。健康检查不会触发订阅入口切换。
-- 尚未实现实时日志 API、自动重连验收、UDP/QUIC 主动数据报探测、订阅切换及真实服务器测试。
+- 新增独立 UDP 探测入口 `udp_probe_port`，由部署任务在跳板机 UDP 端口池中自动分配，并与同一跳板机现有 UDP relay/tunnel/probe 端口避让冲突。
+- 落地机部署每隧道独立的 loopback-only UDP echo helper 和 systemd unit；只绑定 `127.0.0.1`，只回显带有 Z Panel 探测前缀且长度受限的数据报。
+- 落地机 GOST 在现有 UDP 加密隧道上增加独立 RUDP 反向服务，目标指向落地机 loopback echo helper；跳板机侧反向入口也只绑定 loopback，不对公网开放。
+- 健康任务从跳板机本机向 loopback 探测入口发送随机 nonce，并要求收到完全相同的回包；该探测覆盖 GOST UDP/QUIC/DTLS 通道、RUDP 转发及落地机 echo helper，不向真实 Hysteria2 端口发送测试包。
+- UDP 检查只有在两端 GOST unit、跳板机 UDP tunnel/relay/probe 监听、落地机 echo unit 和 nonce 回环全部成功时才记为 `ok`；否则为 `failed`。TCP 状态仍为 `connected/failed/disabled`，UDP 为 `ok/failed/disabled`。
+- UDP echo helper 使用独立 Z Panel systemd unit；停止、重启、卸载隧道时仅管理本隧道对应 helper，不影响其他服务。卸载会清理该隧道 helper 文件和 unit。
+- 尚未完成真实服务器上的 GOST 3.3.3 配置验收及 UDP/QUIC/DTLS 回环实测；当前代码和测试尚未运行，不能将其视为已验证部署。
 
 ### 阶段三：订阅接入
 将健康的跳板机转发端口用于 Clash Meta 和 v2ray 系列订阅；保留直连回退规则，但隧道异常时不得静默回退。
