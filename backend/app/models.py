@@ -216,6 +216,46 @@ class JumphostTrafficSnapshot(Base):
     jumphost = relationship("Jumphost", back_populates="traffic_snapshots")
 
 
+class ServerJumphostTunnel(Base):
+    """Server-to-jumphost GOST tunnel binding; separate from per-user proxy routing."""
+    __tablename__ = "server_jumphost_tunnels"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    server_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("servers.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    jumphost_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("jumphosts.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    connection_mode = Column(String(20), nullable=False, default="reverse", server_default="reverse")
+    tcp_transport = Column(String(20), nullable=False, default="tls", server_default="tls")
+    udp_transport = Column(String(20), nullable=False, default="quic", server_default="quic")
+    vless_reality_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    hysteria2_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    tcp_relay_port = Column(Integer, nullable=True)
+    udp_relay_port = Column(Integer, nullable=True)
+    auth_secret = Column(Text, nullable=True)  # Fernet-encrypted; never returned by API
+    status = Column(String(20), nullable=False, default="unconfigured", server_default="unconfigured")
+    status_message = Column(Text, nullable=True)
+    last_health_check = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    @property
+    def auth_secret_configured(self) -> bool:
+        return bool(self.auth_secret)
+
+
 # ---------------------------------------------------------------------------
 # Routing Rules
 # ---------------------------------------------------------------------------
