@@ -67,12 +67,10 @@ class Server(Base):
 
     # Hysteria2 settings
     hysteria2_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
-    hysteria2_port = Column(Integer, default=443)
     hysteria2_public_port = Column(Integer, nullable=True)
 
     # VLESS Reality settings
     vless_reality_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
-    reality_port = Column(Integer, default=443)
     vless_reality_public_port = Column(Integer, nullable=True)
 
     subdomain = Column(String(255), nullable=True)
