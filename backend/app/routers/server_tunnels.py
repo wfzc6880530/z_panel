@@ -48,31 +48,39 @@ async def _check_port_conflicts(
     udp_tunnel_port,
     exclude_id=None,
 ):
-    if tcp_port is not None:
+    tcp_candidates = {port for port in (tcp_port, tcp_tunnel_port) if port is not None}
+    for candidate in tcp_candidates:
         query = select(ServerJumphostTunnel).where(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
             ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.vless_reality_enabled.is_(True),
-            (ServerJumphostTunnel.tcp_relay_port == tcp_port)
-            | (ServerJumphostTunnel.tcp_tunnel_port == tcp_port),
+            (ServerJumphostTunnel.tcp_relay_port == candidate)
+            | (ServerJumphostTunnel.tcp_tunnel_port == candidate),
         )
         if exclude_id:
             query = query.where(ServerJumphostTunnel.id != exclude_id)
         if (await db.execute(query)).scalar_one_or_none():
-            raise HTTPException(status_code=409, detail=f"TCP relay port {tcp_port} is already allocated on this jumphost")
+            raise HTTPException(
+                status_code=409,
+                detail=f"TCP port {candidate} is already allocated on this jumphost",
+            )
 
-    if udp_port is not None:
+    udp_candidates = {port for port in (udp_port, udp_tunnel_port) if port is not None}
+    for candidate in udp_candidates:
         query = select(ServerJumphostTunnel).where(
             ServerJumphostTunnel.jumphost_id == jumphost_id,
             ServerJumphostTunnel.enabled.is_(True),
             ServerJumphostTunnel.hysteria2_enabled.is_(True),
-            (ServerJumphostTunnel.udp_relay_port == udp_port)
-            | (ServerJumphostTunnel.udp_tunnel_port == udp_port),
+            (ServerJumphostTunnel.udp_relay_port == candidate)
+            | (ServerJumphostTunnel.udp_tunnel_port == candidate),
         )
         if exclude_id:
             query = query.where(ServerJumphostTunnel.id != exclude_id)
         if (await db.execute(query)).scalar_one_or_none():
-            raise HTTPException(status_code=409, detail=f"UDP relay port {udp_port} is already allocated on this jumphost")
+            raise HTTPException(
+                status_code=409,
+                detail=f"UDP port {candidate} is already allocated on this jumphost",
+            )
 
 
 def _validate_enabled_ports(
