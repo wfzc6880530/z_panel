@@ -1,6 +1,6 @@
 # Z Panel GOST 跳板机隧道设计
 
-> 状态：架构设计稿，尚未实现或部署。本文用于指导 `feature/nat-protocol-management` 后续开发。
+> 状态：分阶段实现中。第一轮已加入独立传输端口、GOST v3 配置生成、双端部署 Worker；尚未在真实主机进行端到端验收。
 > 范围：只修改 GitHub 开发分支；不操作现有生产服务器、数据库或 Docker 环境。
 
 ## 1. 目标
@@ -81,8 +81,8 @@ NAT 落地机的默认推荐方向是 `reverse`，因为它不要求落地机额
 - `enabled`：是否启用该中转路径
 - `connection_mode`：`auto|forward|reverse`
 - `tcp_transport`、`udp_transport`：分别记录 TCP 与 UDP 隧道传输类型
-- `vless_reality_relay_port`：跳板机侧 TCP 入口端口
-- `hysteria2_relay_port`：跳板机侧 UDP 入口端口
+- `tcp_relay_port`、`udp_relay_port`：跳板机侧供客户端访问的 TCP/UDP 转发入口端口
+- `tcp_tunnel_port`、`udp_tunnel_port`：落地机主动连接跳板机时使用的 GOST 加密传输监听端口；与客户端入口端口分开
 - `status`、`status_message`、`last_health_check`
 - 隧道认证凭据（加密存储；响应 API 不返回明文）
 - 创建/更新时间
@@ -139,6 +139,15 @@ GOST 隧道部署应通过现有 SSH 密钥和 ARQ worker 异步执行：
 
 ### 阶段二：GOST 配置与部署
 固定 GOST 版本；实现双端配置生成、systemd 生命周期、配置校验、日志与健康检查。
+
+当前开发分支已完成阶段二的第一轮代码：
+- 固定 GOST v3.3.3，并按 Linux amd64/arm64 下载官方发行包、校验 SHA-256。
+- 为每条绑定生成跳板机端与落地机端独立配置，使用独立的 `zpanel-gost-<UUID>.service`、`/etc/zpanel-gost/` 路径和 `/usr/local/bin/zpanel-gost`，不覆盖系统 GOST 或 sing-box。
+- 为每条隧道生成专属 CA/服务器证书，落地机启用证书校验；认证密钥使用 Fernet 存储，部署配置文件限制为 root 可读。
+- 通过 ARQ Worker 和显式 `POST /api/server-tunnels/{id}/sync` 触发双端部署；先启动跳板机监听，再启动落地机反向隧道。
+- 当前仅实现 `reverse` 模式；`auto` 和 `forward` 会明确拒绝，不会假装部署成功。
+- 当前部署状态只标记为 `deployed`，不代表 TCP/UDP 端到端健康；订阅接入必须等待独立健康检查与真实协议测试。
+- 尚未实现停止/卸载 API、实时日志 API、自动重连验收、订阅切换及真实服务器测试。
 
 ### 阶段三：订阅接入
 将健康的跳板机转发端口用于 Clash Meta 和 v2ray 系列订阅；保留直连回退规则，但隧道异常时不得静默回退。
