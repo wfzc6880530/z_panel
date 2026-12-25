@@ -143,7 +143,7 @@ export default function Servers() {
   const [mtproxyForm, setMtproxyForm] = useState({ port: 443, tls_domain: 'www.google.com' })
   const [copiedLink, setCopiedLink] = useState<string | null>(null)
   const [uninstallMtproxyId, setUninstallMtproxyId] = useState<string | null>(null)
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<ServerFormData>({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root',
     ssh_key_id: '', cf_config_id: '',
     nat_enabled: false, public_host: '',
@@ -154,7 +154,7 @@ export default function Servers() {
     subdomain_prefix: '',
     install_mtproxy: false, mtproxy_port: 443, mtproxy_tls_domain: 'www.google.com',
   })
-  const [editForm, setEditForm] = useState({
+  const [editForm, setEditForm] = useState<ServerFormData>({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root',
     ssh_key_id: '', cf_config_id: '',
     nat_enabled: false, public_host: '',
