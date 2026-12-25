@@ -68,6 +68,24 @@ async def push_config_to_server(server_id: str) -> None:
             timeout=60, known_host_key=hk,
         )
 
+        # Ensure enabled listener ports are allowed on hardened hosts.
+        # NAT public ports are not opened here: the provider maps them to these
+        # internal listener ports.
+        firewall_rules = []
+        if server.hysteria2_enabled:
+            firewall_rules.append(f"ufw allow {server.hysteria2_port}/udp")
+        if server.vless_reality_enabled:
+            firewall_rules.append(f"ufw allow {server.reality_port}/tcp")
+        if firewall_rules:
+            firewall_script = (
+                'if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then '
+                f"{' && '.join(firewall_rules)}; fi"
+            )
+            await ssh.run_command(
+                host, port, username, key_path,
+                firewall_script, timeout=15, known_host_key=hk,
+            )
+
         await ssh.write_file(host, port, username, key_path, "/etc/sing-box/config.json", config_json, known_host_key=hk)
         stdout, stderr, code = await ssh.run_command(
             host, port, username, key_path,
