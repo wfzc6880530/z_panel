@@ -1,8 +1,51 @@
 """Safety tests for GOST remote lifecycle commands."""
 import unittest
+from types import SimpleNamespace
 
 from app.services.gost_config import gost_remote_paths
-from app.services.gost_deployer import _lifecycle_command
+from app.services.gost_deployer import (
+    _health_shell_script, _lifecycle_command, _parse_health_output,
+)
+
+
+class GostHealthInspectionTests(unittest.TestCase):
+    def setUp(self):
+        self.tunnel = SimpleNamespace(
+            vless_reality_enabled=True,
+            hysteria2_enabled=True,
+            tcp_tunnel_port=24001,
+            tcp_relay_port=24002,
+            udp_tunnel_port=24003,
+            udp_relay_port=24004,
+        )
+
+    def test_jumphost_script_checks_tcp_and_udp_listeners(self):
+        command = _health_shell_script(
+            "zpanel-gost-123.service", self.tunnel, "203.0.113.10", "jumphost"
+        )
+        self.assertIn("systemctl is-active", command)
+        self.assertIn("tcp_tunnel_listener", command)
+        self.assertIn("tcp_relay_listener", command)
+        self.assertIn("udp_tunnel_listener", command)
+        self.assertIn("udp_relay_listener", command)
+        self.assertIn("-ltn", command)
+        self.assertIn("-lun", command)
+
+    def test_landing_script_checks_persistent_tcp_reverse_link(self):
+        command = _health_shell_script(
+            "zpanel-gost-123.service", self.tunnel, "203.0.113.10", "server"
+        )
+        self.assertIn("state established", command)
+        self.assertIn("203.0.113.10", command)
+        self.assertIn("dport = :24001", command)
+
+    def test_health_output_parser(self):
+        parsed = _parse_health_output(
+            "unit=active\\ntcp_tunnel_listener=listening\\nudp_relay_listener=missing"
+        )
+        self.assertEqual(parsed["unit"], "active")
+        self.assertEqual(parsed["tcp_tunnel_listener"], "listening")
+        self.assertEqual(parsed["udp_relay_listener"], "missing")
 
 
 class GostLifecycleCommandTests(unittest.TestCase):
