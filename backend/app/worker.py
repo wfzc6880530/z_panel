@@ -9,6 +9,7 @@ from app.services.config_pusher import push_config_to_server
 from app.services.jumphost_provisioner import provision_jumphost
 from app.services.jumphost_config_pusher import push_config_to_jumphost
 from app.services.health import run_health_checks
+from app.services.gost_deployer import deploy_server_tunnel
 from app.services.telemt_installer import (
     install_mtproxy_on_server, uninstall_mtproxy_from_server,
     install_mtproxy_on_jumphost, uninstall_mtproxy_from_jumphost,
@@ -67,6 +68,11 @@ async def task_uninstall_mtproxy_relay(ctx, jumphost_id: str):
     await uninstall_mtproxy_relay(jumphost_id)
 
 
+async def task_deploy_server_tunnel(ctx, tunnel_id: str):
+    logger.info("Starting dual-end GOST deployment for tunnel %s", tunnel_id)
+    await deploy_server_tunnel(tunnel_id)
+
+
 async def task_health_checks(ctx):
     logger.info("Running scheduled health checks")
     await run_health_checks()
@@ -92,7 +98,7 @@ class WorkerSettings:
         task_install_mtproxy_server, task_uninstall_mtproxy_server,
         task_install_mtproxy_jumphost, task_uninstall_mtproxy_jumphost,
         task_install_mtproxy_relay, task_uninstall_mtproxy_relay,
-        task_health_checks,
+        task_health_checks, task_deploy_server_tunnel,
     ]
     cron_jobs = [
         cron(task_health_checks, second={0}, timeout=120),
