@@ -249,6 +249,7 @@ class ServerJumphostTunnel(Base):
             unique=True,
             postgresql_where=text("enabled IS TRUE AND hysteria2_enabled IS TRUE AND udp_tunnel_port IS NOT NULL"),
         ),
+        Index(
             "uq_sjt_jumphost_udp_probe_port",
             "jumphost_id",
             "udp_probe_port",
