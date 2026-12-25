@@ -151,9 +151,9 @@ GOST 隧道部署应通过现有 SSH 密钥和 ARQ worker 异步执行：
 - 停止只停止该隧道的 systemd unit；重启会检查 unit 是否恢复 active；卸载只移除该隧道的 unit、配置和证书文件。
 - 卸载时保留多个隧道共用的 GOST 二进制，以及可能由管理员预先创建的防火墙规则，避免误删其他服务依赖。
 - 已新增 `tcp_health_status`、`udp_health_status` 字段，并由现有每分钟 ARQ 健康检查任务定期巡检已部署隧道。
-- TCP 检查跳板机与落地机 GOST unit、跳板机 TCP 隧道/转发监听端口，以及落地机到跳板机的 ESTABLISHED TCP 反向连接。
+- TCP 检查跳板机与落地机 GOST unit、跳板机 TCP 隧道/转发监听端口，以及落地机到跳板机的 ESTABLISHED TCP 反向连接；状态 `connected` 仅代表隧道 TCP 连接和监听存在，不代表 VLESS Reality 握手或代理流量已端到端成功。
 - UDP 检查两端 GOST unit 和跳板机 UDP 隧道/转发监听端口；由于仅凭 SSH/UDP socket 状态不能证明 QUIC/DTLS 数据报端到端转发，正常时状态明确记为 `unverified`，不冒充健康。
-- 检查结果分别记录为 `ok`、`failed`、`unverified` 或 `disabled`；任一启用协议失败时总状态为 `degraded`。健康检查不会触发订阅入口切换。
+- 检查结果分别记录为 TCP `connected/failed/disabled`、UDP `unverified/failed/disabled`；任一启用协议失败时总状态为 `degraded`。健康检查不会触发订阅入口切换。
 - 尚未实现实时日志 API、自动重连验收、UDP/QUIC 主动数据报探测、订阅切换及真实服务器测试。
 
 ### 阶段三：订阅接入
