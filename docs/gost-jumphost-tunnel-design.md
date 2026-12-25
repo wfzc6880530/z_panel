@@ -147,7 +147,10 @@ GOST 隧道部署应通过现有 SSH 密钥和 ARQ worker 异步执行：
 - 通过 ARQ Worker 和显式 `POST /api/server-tunnels/{id}/sync` 触发双端部署；先启动跳板机监听，再启动落地机反向隧道。
 - 当前仅实现 `reverse` 模式；`auto` 和 `forward` 会明确拒绝，不会假装部署成功。
 - 当前部署状态只标记为 `deployed`，不代表 TCP/UDP 端到端健康；订阅接入必须等待独立健康检查与真实协议测试。
-- 尚未实现停止/卸载 API、实时日志 API、自动重连验收、订阅切换及真实服务器测试。
+- 已新增 `POST /api/server-tunnels/{id}/stop`、`restart`、`uninstall` 三个异步生命周期接口；删除绑定前必须先完成远端卸载并达到 `uninstalled` 状态。
+- 停止只停止该隧道的 systemd unit；重启会检查 unit 是否恢复 active；卸载只移除该隧道的 unit、配置和证书文件。
+- 卸载时保留多个隧道共用的 GOST 二进制，以及可能由管理员预先创建的防火墙规则，避免误删其他服务依赖。
+- 尚未实现实时日志 API、自动重连验收、订阅切换及真实服务器测试。
 
 ### 阶段三：订阅接入
 将健康的跳板机转发端口用于 Clash Meta 和 v2ray 系列订阅；保留直连回退规则，但隧道异常时不得静默回退。
