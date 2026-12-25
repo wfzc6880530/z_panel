@@ -255,7 +255,8 @@ async def _deploy_udp_echo(
     paths = gost_remote_paths(tunnel_id)
     check = (
         "set -eu; command -v python3 >/dev/null 2>&1; "
-        f"! ss -H -lun 'sport = :{int(probe_port)}' | grep -q ."
+        f"! ss -H -lun 'sport = :{int(probe_port)}' | grep -q .; "
+        "mkdir -p /etc/zpanel-gost && chmod 0750 /etc/zpanel-gost"
     )
     await _run_checked(
         host, port, username, key_path, host_key, check, timeout=15
@@ -603,7 +604,9 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
                 host, port, username, key_path, host_key, command, timeout=45
             )
             if action == "restart" and output.splitlines()[-1:] != ["active"]:
-                raise RuntimeError(f"{unit} is not active after restart on {host}")
+                raise RuntimeError(
+                    f"{paths['unit_name']} is not active after restart on {host}"
+                )
 
         final_status = {
             "stop": "stopped",
