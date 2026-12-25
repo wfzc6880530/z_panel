@@ -1,6 +1,7 @@
 """Pydantic request/response schemas."""
 import re
 import uuid
+import ipaddress
 from datetime import datetime
 from typing import Optional, List, Any
 from pydantic import BaseModel, Field, field_validator
@@ -69,6 +70,23 @@ def _validate_domain(v: str) -> str:
     return v
 
 
+def _validate_public_host(v: Optional[str]) -> Optional[str]:
+    if v is None or not v.strip():
+        return None
+
+    v = v.strip()
+    try:
+        address = ipaddress.ip_address(v)
+    except ValueError:
+        if re.fullmatch(r"[0-9.]+", v):
+            raise ValueError("Invalid IPv4 address")
+        return _validate_domain(v)
+
+    if address.version != 4:
+        raise ValueError("NAT public host currently supports IPv4 or domain names only")
+    return v
+
+
 # Servers
 class ServerCreate(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
@@ -77,7 +95,13 @@ class ServerCreate(BaseModel):
     ssh_user: str = Field(default="root", min_length=1, max_length=255)
     ssh_key_id: uuid.UUID
     cf_config_id: uuid.UUID
+    nat_enabled: bool = False
+    public_host: Optional[str] = None
+    hysteria2_enabled: bool = True
     hysteria2_port: int = Field(default=443, ge=1, le=65535)
+    hysteria2_public_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    vless_reality_enabled: bool = True
+    vless_reality_public_port: Optional[int] = Field(default=None, ge=1, le=65535)
     reality_port: int = Field(default=443, ge=1, le=65535)
     reality_dest: str = "dl.google.com:443"
     reality_server_name: str = "dl.google.com"
@@ -95,6 +119,12 @@ class ServerCreate(BaseModel):
     @classmethod
     def validate_tls_domain(cls, v: str) -> str:
         return _validate_domain(v)
+
+    @field_validator("public_host")
+    @classmethod
+    def validate_public_host(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_public_host(v)
+
 
 class ServerBatchCreate(BaseModel):
     ips: List[str]
@@ -129,7 +159,13 @@ class ServerUpdate(BaseModel):
     ssh_user: Optional[str] = Field(default=None, max_length=255)
     ssh_key_id: Optional[uuid.UUID] = None
     cf_config_id: Optional[uuid.UUID] = None
+    nat_enabled: Optional[bool] = None
+    public_host: Optional[str] = None
+    hysteria2_enabled: Optional[bool] = None
     hysteria2_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    hysteria2_public_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    vless_reality_enabled: Optional[bool] = None
+    vless_reality_public_port: Optional[int] = Field(default=None, ge=1, le=65535)
     reality_port: Optional[int] = Field(default=None, ge=1, le=65535)
     reality_dest: Optional[str] = None
     reality_server_name: Optional[str] = None
@@ -142,6 +178,12 @@ class ServerUpdate(BaseModel):
             return _validate_ip(v)
         return v
 
+    @field_validator("public_host")
+    @classmethod
+    def validate_public_host(cls, v: Optional[str]) -> Optional[str]:
+        return _validate_public_host(v)
+
+
 class ServerResponse(BaseModel):
     id: uuid.UUID
     name: str
@@ -153,7 +195,13 @@ class ServerResponse(BaseModel):
     subdomain: Optional[str] = None
     fqdn: Optional[str] = None
     subdomain_prefix: Optional[str] = None
+    nat_enabled: bool = False
+    public_host: Optional[str] = None
+    hysteria2_enabled: bool = True
     hysteria2_port: int
+    hysteria2_public_port: Optional[int] = None
+    vless_reality_enabled: bool = True
+    vless_reality_public_port: Optional[int] = None
     reality_port: int
     reality_public_key: Optional[str] = None
     reality_short_id: Optional[str] = None
