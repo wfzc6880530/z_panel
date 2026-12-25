@@ -249,12 +249,29 @@ def _udp_echo_unit_content(script_path: str, tunnel_id: str) -> str:
     )
 
 
+async def _remove_udp_echo(
+    host, port, username, key_path, host_key, tunnel_id: str,
+) -> None:
+    paths = gost_remote_paths(tunnel_id)
+    command = (
+        f"systemctl disable --now {shlex.quote(paths['udp_echo_unit_name'])} "
+        ">/dev/null 2>&1 || true; "
+        f"rm -f {shlex.quote(paths['udp_echo_unit'])} "
+        f"{shlex.quote(paths['udp_echo_script'])}; systemctl daemon-reload"
+    )
+    await _run_checked(
+        host, port, username, key_path, host_key, command, timeout=20
+    )
+
+
 async def _deploy_udp_echo(
     host, port, username, key_path, host_key, tunnel_id: str, probe_port: int,
 ) -> None:
     paths = gost_remote_paths(tunnel_id)
     check = (
-        "set -eu; command -v python3 >/dev/null 2>&1; "
+        "set -eu; "
+        f"(systemctl stop {shlex.quote(paths['udp_echo_unit_name'])} >/dev/null 2>&1 || true); "
+        "command -v python3 >/dev/null 2>&1; "
         f"! ss -H -lun 'sport = :{int(probe_port)}' | grep -q .; "
         "mkdir -p /etc/zpanel-gost && chmod 0750 /etc/zpanel-gost"
     )
@@ -521,6 +538,11 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
                 server.ip, server.ssh_port, server.ssh_user,
                 server_key_path, server.host_key, str(tunnel.id),
                 int(tunnel.udp_probe_port),
+            )
+        else:
+            await _remove_udp_echo(
+                server.ip, server.ssh_port, server.ssh_user,
+                server_key_path, server.host_key, str(tunnel.id),
             )
         await _deploy_endpoint(
             host=server.ip, port=server.ssh_port, username=server.ssh_user,
