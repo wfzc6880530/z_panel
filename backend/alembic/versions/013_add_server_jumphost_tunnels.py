@@ -47,6 +47,20 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
     )
     op.create_index(
+        "uq_sjt_jumphost_tcp_port",
+        "server_jumphost_tunnels",
+        ["jumphost_id", "tcp_relay_port"],
+        unique=True,
+        postgresql_where=sa.text("vless_reality_enabled IS TRUE AND tcp_relay_port IS NOT NULL"),
+    )
+    op.create_index(
+        "uq_sjt_jumphost_udp_port",
+        "server_jumphost_tunnels",
+        ["jumphost_id", "udp_relay_port"],
+        unique=True,
+        postgresql_where=sa.text("hysteria2_enabled IS TRUE AND udp_relay_port IS NOT NULL"),
+    )
+    op.create_index(
         "ix_server_jumphost_tunnels_jumphost_id",
         "server_jumphost_tunnels",
         ["jumphost_id"],
@@ -54,5 +68,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_index("uq_sjt_jumphost_udp_port", table_name="server_jumphost_tunnels")
+    op.drop_index("uq_sjt_jumphost_tcp_port", table_name="server_jumphost_tunnels")
     op.drop_index("ix_server_jumphost_tunnels_jumphost_id", table_name="server_jumphost_tunnels")
     op.drop_table("server_jumphost_tunnels")
