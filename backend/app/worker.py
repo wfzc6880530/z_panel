@@ -9,7 +9,9 @@ from app.services.config_pusher import push_config_to_server
 from app.services.jumphost_provisioner import provision_jumphost
 from app.services.jumphost_config_pusher import push_config_to_jumphost
 from app.services.health import run_health_checks
-from app.services.gost_deployer import deploy_server_tunnel, manage_server_tunnel
+from app.services.gost_deployer import (
+    deploy_server_tunnel, manage_server_tunnel, run_gost_health_checks,
+)
 from app.services.telemt_installer import (
     install_mtproxy_on_server, uninstall_mtproxy_from_server,
     install_mtproxy_on_jumphost, uninstall_mtproxy_from_jumphost,
@@ -79,8 +81,9 @@ async def task_manage_server_tunnel(ctx, tunnel_id: str, action: str):
 
 
 async def task_health_checks(ctx):
-    logger.info("Running scheduled health checks")
+    logger.info("Running scheduled server, jumphost, and GOST health checks")
     await run_health_checks()
+    await run_gost_health_checks()
 
 
 def _parse_redis_url(url: str) -> RedisSettings:
