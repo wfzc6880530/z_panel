@@ -171,6 +171,20 @@ def generate_server_gost_config(
                 }]
             },
         })
+        probe_port = _port(tunnel.udp_probe_port, "udp_probe_port")
+        services.append({
+            "name": f"{_UNIT_PREFIX}-udp-probe",
+            # Reverse RUDP listener is exposed on jumphost loopback only.
+            "addr": f"127.0.0.1:{probe_port}",
+            "handler": {"type": "rudp"},
+            "listener": {"type": "rudp", "chain": chain_name},
+            "forwarder": {
+                "nodes": [{
+                    "name": "udp-health-echo",
+                    "addr": f"127.0.0.1:{probe_port}",
+                }]
+            },
+        })
         chains.append({
             "name": chain_name,
             "hops": [{
@@ -217,4 +231,7 @@ def gost_remote_paths(tunnel_id: Any) -> dict[str, str]:
         "cert": f"{_CONFIG_DIR}/{safe_id}.crt",
         "key": f"{_CONFIG_DIR}/{safe_id}.key",
         "ca": f"{_CONFIG_DIR}/{safe_id}.ca.crt",
+        "udp_echo_script": f"{_CONFIG_DIR}/{safe_id}.udp-echo.py",
+        "udp_echo_unit": f"/etc/systemd/system/{_UNIT_PREFIX}-udp-echo-{safe_id}.service",
+        "udp_echo_unit_name": f"{_UNIT_PREFIX}-udp-echo-{safe_id}.service",
     }
