@@ -9,6 +9,12 @@ export interface Server {
   ssh_user: string
   ssh_key_id: string
   cf_config_id: string
+  nat_enabled: boolean
+  public_host: string | null
+  hysteria2_enabled: boolean
+  hysteria2_public_port: number | null
+  vless_reality_enabled: boolean
+  vless_reality_public_port: number | null
   subdomain: string | null
   fqdn: string | null
   subdomain_prefix: string | null
