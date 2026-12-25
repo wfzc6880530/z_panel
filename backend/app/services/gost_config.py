@@ -50,7 +50,9 @@ def _validate_common(tunnel: Any, auth_secret: str) -> tuple[str, dict[str, str]
     return tunnel_id, _auth(tunnel_id, auth_secret)
 
 
-def generate_jumphost_gost_config(tunnel: Any, auth_secret: str) -> dict[str, Any]:
+def generate_jumphost_gost_config(
+    tunnel: Any, auth_secret: str, cert_file: str, key_file: str,
+) -> dict[str, Any]:
     """Generate the GOST server config installed on the jumphost."""
     tunnel_id, auth = _validate_common(tunnel, auth_secret)
     services: list[dict[str, Any]] = []
@@ -67,7 +69,10 @@ def generate_jumphost_gost_config(tunnel: Any, auth_secret: str) -> dict[str, An
                 "auth": auth,
                 "metadata": {"tunnel.direct": True},
             },
-            "listener": {"type": tunnel.tcp_transport},
+            "listener": {
+                "type": tunnel.tcp_transport,
+                "tls": {"certFile": cert_file, "keyFile": key_file},
+            },
         })
 
     if tunnel.hysteria2_enabled:
@@ -82,7 +87,10 @@ def generate_jumphost_gost_config(tunnel: Any, auth_secret: str) -> dict[str, An
                 "auth": auth,
                 "metadata": {"tunnel.direct": True},
             },
-            "listener": {"type": tunnel.udp_transport},
+            "listener": {
+                "type": tunnel.udp_transport,
+                "tls": {"certFile": cert_file, "keyFile": key_file},
+            },
         })
 
     if not services:
@@ -96,6 +104,7 @@ def generate_server_gost_config(
     server: Any,
     jumphost: Any,
     auth_secret: str,
+    ca_file: str,
 ) -> dict[str, Any]:
     """Generate the GOST client config installed on the NAT/landing server."""
     tunnel_id, auth = _validate_common(tunnel, auth_secret)
@@ -132,7 +141,14 @@ def generate_server_gost_config(
                         "auth": auth,
                         "metadata": {"tunnel.id": tunnel_id},
                     },
-                    "dialer": {"type": tunnel.tcp_transport},
+                    "dialer": {
+                        "type": tunnel.tcp_transport,
+                        "tls": {
+                            "caFile": ca_file,
+                            "secure": True,
+                            "serverName": jumphost.ip,
+                        },
+                    },
                 }],
             }],
         })
@@ -167,7 +183,14 @@ def generate_server_gost_config(
                         "auth": auth,
                         "metadata": {"tunnel.id": tunnel_id},
                     },
-                    "dialer": {"type": tunnel.udp_transport},
+                    "dialer": {
+                        "type": tunnel.udp_transport,
+                        "tls": {
+                            "caFile": ca_file,
+                            "secure": True,
+                            "serverName": jumphost.ip,
+                        },
+                    },
                 }],
             }],
         })
@@ -191,4 +214,7 @@ def gost_remote_paths(tunnel_id: Any) -> dict[str, str]:
         "unit": f"/etc/systemd/system/{_UNIT_PREFIX}-{safe_id}.service",
         "unit_name": f"{_UNIT_PREFIX}-{safe_id}.service",
         "binary": "/usr/local/bin/zpanel-gost",
+        "cert": f"{_CONFIG_DIR}/{safe_id}.crt",
+        "key": f"{_CONFIG_DIR}/{safe_id}.key",
+        "ca": f"{_CONFIG_DIR}/{safe_id}.ca.crt",
     }
