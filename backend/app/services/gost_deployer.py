@@ -50,7 +50,7 @@ def _snapshot(obj, fields: tuple[str, ...]):
 
 def _generate_tls_material(server_name: str) -> tuple[str, str, str]:
     """Create a private per-tunnel CA and a server certificate with SAN validation."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     ca_key = ec.generate_private_key(ec.SECP256R1())
     ca_name = x509.Name([
         x509.NameAttribute(NameOID.COMMON_NAME, "Z Panel GOST Tunnel CA"),
@@ -312,9 +312,13 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
                 "vless_reality_enabled", "hysteria2_enabled", "tcp_relay_port",
                 "udp_relay_port", "tcp_tunnel_port", "udp_tunnel_port",
             ))
+            if tunnel_row.vless_reality_enabled and not server_row.vless_reality_enabled:
+                raise ValueError("VLESS Reality is disabled on the landing server")
+            if tunnel_row.hysteria2_enabled and not server_row.hysteria2_enabled:
+                raise ValueError("Hysteria2 is disabled on the landing server")
             server = _snapshot(server_row, (
                 "ip", "ssh_port", "ssh_user", "host_key", "reality_port",
-                "hysteria2_port",
+                "hysteria2_port", "vless_reality_enabled", "hysteria2_enabled",
             ))
             jumphost = _snapshot(jumphost_row, (
                 "ip", "ssh_port", "ssh_user", "host_key",
