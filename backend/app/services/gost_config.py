@@ -180,7 +180,7 @@ def generate_server_gost_config(
 
 def gost_config_to_json(config: dict[str, Any]) -> str:
     """Serialize a GOST configuration as UTF-8 JSON."""
-    return json.dumps(config, ensure_ascii=False, indent=2) + "\\n"
+    return json.dumps(config, ensure_ascii=False, indent=2) + "\n"
 
 
 def gost_remote_paths(tunnel_id: Any) -> dict[str, str]:
