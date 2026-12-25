@@ -210,6 +210,8 @@ class ServerResponse(BaseModel):
     hardened: bool = False
     status: str
     status_message: Optional[str] = None
+    tcp_health_status: str = "unknown"
+    udp_health_status: str = "unknown"
     last_health_check: Optional[datetime] = None
     sing_box_version: Optional[str] = None
     system_stats: Optional[dict[str, Any]] = None
