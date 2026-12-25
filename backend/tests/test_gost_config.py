@@ -52,14 +52,14 @@ class GostConfigTests(unittest.TestCase):
     def test_forward_mode_is_not_silently_accepted(self):
         self.tunnel.connection_mode = "forward"
         with self.assertRaisesRegex(ValueError, "Only reverse mode"):
-            generate_jumphost_gost_config(self.tunnel, "x" * 32)
+            generate_jumphost_gost_config(self.tunnel, "x" * 32, "/tmp/gost.crt", "/tmp/gost.key")
 
     def test_secret_is_required(self):
         with self.assertRaisesRegex(ValueError, "auth_secret"):
             generate_jumphost_gost_config(self.tunnel, "short", "/tmp/gost.crt", "/tmp/gost.key")
 
     def test_config_json_is_valid(self):
-        config = generate_jumphost_gost_config(self.tunnel, "x" * 32)
+        config = generate_jumphost_gost_config(self.tunnel, "x" * 32, "/tmp/gost.crt", "/tmp/gost.key")
         self.assertTrue(gost_config_to_json(config).endswith("\n"))
 
     def test_remote_paths_are_zpanel_scoped(self):
