@@ -4,7 +4,7 @@ This router manages desired configuration only. It does not install, start, stop
 or modify GOST on either remote host.
 """
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, and_
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
 
@@ -107,8 +107,8 @@ async def create_server_tunnel(
     await _check_port_conflicts(
         db,
         body.jumphost_id,
-        body.tcp_relay_port if body.vless_reality_enabled else None,
-        body.udp_relay_port if body.hysteria2_enabled else None,
+        body.tcp_relay_port if body.enabled and body.vless_reality_enabled else None,
+        body.udp_relay_port if body.enabled and body.hysteria2_enabled else None,
     )
 
     values = body.model_dump(exclude={"auth_secret"})
@@ -163,8 +163,8 @@ async def update_server_tunnel(
     await _check_port_conflicts(
         db,
         new_jumphost_id,
-        tcp_port if reality_enabled else None,
-        udp_port if hy2_enabled else None,
+        tcp_port if enabled and reality_enabled else None,
+        udp_port if enabled and hy2_enabled else None,
         exclude_id=tunnel.id,
     )
 
