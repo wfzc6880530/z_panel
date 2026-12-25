@@ -60,6 +60,21 @@ class Server(Base):
     ssh_key_id = Column(UUID(as_uuid=True), ForeignKey("ssh_keys.id"), nullable=False)
     ssh_user = Column(String(255), default="root")
     cf_config_id = Column(UUID(as_uuid=True), ForeignKey("cloudflare_configs.id"), nullable=False)
+
+    # NAT public endpoint settings
+    nat_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    public_host = Column(String(255), nullable=True)
+
+    # Hysteria2 settings
+    hysteria2_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    hysteria2_port = Column(Integer, default=443)
+    hysteria2_public_port = Column(Integer, nullable=True)
+
+    # VLESS Reality settings
+    vless_reality_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    reality_port = Column(Integer, default=443)
+    vless_reality_public_port = Column(Integer, nullable=True)
+
     subdomain = Column(String(255), nullable=True)
     fqdn = Column(String(255), nullable=True)
     cf_dns_record_id = Column(String(255), nullable=True)
