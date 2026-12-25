@@ -422,10 +422,35 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
                 raise ValueError("SSH host key has not been pinned for both endpoints")
 
             secret = decrypt(tunnel_row.auth_secret)
+            if tunnel_row.hysteria2_enabled and tunnel_row.udp_probe_port is None:
+                allocated_result = await db.execute(
+                    select(ServerJumphostTunnel.udp_probe_port).where(
+                        ServerJumphostTunnel.jumphost_id == tunnel_row.jumphost_id,
+                        ServerJumphostTunnel.enabled.is_(True),
+                        ServerJumphostTunnel.hysteria2_enabled.is_(True),
+                        ServerJumphostTunnel.udp_probe_port.is_not(None),
+                        ServerJumphostTunnel.id != tunnel_row.id,
+                    )
+                )
+                used_ports = {int(row[0]) for row in allocated_result.all()}
+                used_ports.update({
+                    int(tunnel_row.udp_relay_port),
+                    int(tunnel_row.udp_tunnel_port),
+                })
+                start_port = 40000 + (int(tunnel_row.id.hex[:8], 16) % 20000)
+                for offset in range(20000):
+                    candidate = 40000 + ((start_port - 40000 + offset) % 20000)
+                    if candidate not in used_ports:
+                        tunnel_row.udp_probe_port = candidate
+                        break
+                if tunnel_row.udp_probe_port is None:
+                    raise RuntimeError("No free UDP probe port is available on this jumphost")
+                await db.commit()
+
             tunnel = _snapshot(tunnel_row, (
                 "id", "enabled", "connection_mode", "tcp_transport", "udp_transport",
                 "vless_reality_enabled", "hysteria2_enabled", "tcp_relay_port",
-                "udp_relay_port", "tcp_tunnel_port", "udp_tunnel_port",
+                "udp_relay_port", "tcp_tunnel_port", "udp_tunnel_port", "udp_probe_port",
             ))
             if tunnel_row.vless_reality_enabled and not server_row.vless_reality_enabled:
                 raise ValueError("VLESS Reality is disabled on the landing server")
