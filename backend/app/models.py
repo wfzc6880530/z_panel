@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Integer, BigInteger, Boolean, Text, DateTime,
-    ForeignKey, UniqueConstraint, Index, Enum as SAEnum
+    ForeignKey, UniqueConstraint, Index, Enum as SAEnum, text
 )
 from sqlalchemy.dialects.postgresql import UUID, INET, JSON
 from sqlalchemy.orm import relationship
@@ -226,14 +226,14 @@ class ServerJumphostTunnel(Base):
             "jumphost_id",
             "tcp_relay_port",
             unique=True,
-            postgresql_where=(Column("vless_reality_enabled").is_(True) & Column("tcp_relay_port").isnot(None)),
+            postgresql_where=text("enabled IS TRUE AND vless_reality_enabled IS TRUE AND tcp_relay_port IS NOT NULL"),
         ),
         Index(
             "uq_sjt_jumphost_udp_port",
             "jumphost_id",
             "udp_relay_port",
             unique=True,
-            postgresql_where=(Column("hysteria2_enabled").is_(True) & Column("udp_relay_port").isnot(None)),
+            postgresql_where=text("enabled IS TRUE AND hysteria2_enabled IS TRUE AND udp_relay_port IS NOT NULL"),
         ),
     )
 
