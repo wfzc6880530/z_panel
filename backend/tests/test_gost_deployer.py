@@ -41,7 +41,7 @@ class GostHealthInspectionTests(unittest.TestCase):
 
     def test_health_output_parser(self):
         parsed = _parse_health_output(
-            "unit=active\\ntcp_tunnel_listener=listening\\nudp_relay_listener=missing"
+            "unit=active\ntcp_tunnel_listener=listening\nudp_relay_listener=missing"
         )
         self.assertEqual(parsed["unit"], "active")
         self.assertEqual(parsed["tcp_tunnel_listener"], "listening")
