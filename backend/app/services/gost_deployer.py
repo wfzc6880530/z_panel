@@ -205,7 +205,7 @@ def _lifecycle_command(
             shlex.quote(paths[key])
             for key in (
                 "unit", "config", "cert", "key", "ca",
-            "udp_echo_unit", "udp_echo_script",
+                "udp_echo_unit", "udp_echo_script",
             )
         )
         return (
@@ -243,10 +243,11 @@ def _udp_echo_unit_content(script_path: str, tunnel_id: str) -> str:
         "Restart=always\n"
         "RestartSec=3s\n"
         "NoNewPrivileges=true\n"
+        "DynamicUser=true\n"
         "PrivateTmp=true\n"
         "ProtectSystem=strict\n"
         "ProtectHome=true\n"
-        "RestrictAddressFamilies=AF_INET AF_INET6\n\n"
+        "RestrictAddressFamilies=AF_INET\n\n"
         "[Install]\n"
         "WantedBy=multi-user.target\n"
     )
