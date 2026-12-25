@@ -178,23 +178,117 @@ async def _install_gost(host, port, username, key_path, host_key) -> None:
         raise RuntimeError(f"Installed GOST version mismatch: {version_output[:200]}")
 
 
-def _lifecycle_command(action: str, paths: dict[str, str]) -> str:
-    """Build a command scoped to one Z Panel tunnel; shared binary/firewall stay intact."""
+def _lifecycle_command(
+    action: str, paths: dict[str, str], udp_enabled: bool = True,
+) -> str:
+    """Manage this tunnel and its optional loopback-only UDP echo probe unit."""
     unit = shlex.quote(paths["unit_name"])
+    echo_unit = shlex.quote(paths["udp_echo_unit_name"])
     if action == "stop":
-        return f"systemctl stop {unit}"
+        command = f"systemctl stop {unit}"
+        if udp_enabled:
+            command += f" && (systemctl stop {echo_unit} >/dev/null 2>&1 || true)"
+        return command
     if action == "restart":
+        if udp_enabled:
+            return (
+                f"systemctl restart {echo_unit} && systemctl is-active {echo_unit} "
+                f"&& systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
+            )
         return f"systemctl restart {unit} && sleep 2 && systemctl is-active {unit}"
     if action == "uninstall":
         owned_files = " ".join(
             shlex.quote(paths[key])
-            for key in ("unit", "config", "cert", "key", "ca")
+            for key in (
+                "unit", "config", "cert", "key", "ca",
+                "udp_echo_unit", "udp_echo_script",
+            )
         )
         return (
             f"systemctl disable --now {unit} >/dev/null 2>&1 || true; "
+            f"systemctl disable --now {echo_unit} >/dev/null 2>&1 || true; "
             f"rm -f {owned_files}; systemctl daemon-reload"
         )
     raise ValueError(f"Unsupported GOST lifecycle action: {action}")
+
+
+def _udp_echo_script(port: int) -> str:
+    return (
+        "import socket\\n"
+        "sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\\n"
+        f"sock.bind(('127.0.0.1', {int(port)}))\\n"
+        "while True:\\n"
+        "    data, peer = sock.recvfrom(256)\\n"
+        "    if data.startswith(b'ZPANEL-GOST-UDP-PROBE:') and len(data) <= 128:\\n"
+        "        sock.sendto(data, peer)\\n"
+    )
+
+
+def _udp_echo_unit_content(script_path: str, tunnel_id: str) -> str:
+    return (
+        "[Unit]\\n"
+        f"Description=Z Panel GOST UDP probe echo {tunnel_id}\\n"
+        "After=network-online.target\\n"
+        "Wants=network-online.target\\n\\n"
+        "[Service]\\n"
+        "Type=simple\\n"
+        f"ExecStart=/usr/bin/python3 -u {script_path}\\n"
+        "Restart=always\\n"
+        "RestartSec=3s\\n"
+        "NoNewPrivileges=true\\n"
+        "PrivateTmp=true\\n"
+        "ProtectSystem=strict\\n"
+        "ProtectHome=true\\n"
+        "RestrictAddressFamilies=AF_INET AF_INET6\\n\\n"
+        "[Install]\\n"
+        "WantedBy=multi-user.target\\n"
+    )
+
+
+async def _deploy_udp_echo(
+    host, port, username, key_path, host_key, tunnel_id: str, probe_port: int,
+) -> None:
+    paths = gost_remote_paths(tunnel_id)
+    check = (
+        "set -eu; command -v python3 >/dev/null 2>&1; "
+        f"! ss -H -lun 'sport = :{int(probe_port)}' | grep -q ."
+    )
+    await _run_checked(
+        host, port, username, key_path, host_key, check, timeout=15
+    )
+    await ssh.write_file(
+        host, port, username, key_path, paths["udp_echo_script"],
+        _udp_echo_script(probe_port), known_host_key=host_key,
+    )
+    await ssh.write_file(
+        host, port, username, key_path, paths["udp_echo_unit"],
+        _udp_echo_unit_content(paths["udp_echo_script"], tunnel_id),
+        known_host_key=host_key,
+    )
+    await _run_checked(
+        host, port, username, key_path, host_key,
+        f"chmod 0644 {shlex.quote(paths['udp_echo_script'])} "
+        f"&& chmod 0644 {shlex.quote(paths['udp_echo_unit'])} "
+        f"&& systemctl daemon-reload "
+        f"&& systemctl enable {shlex.quote(paths['udp_echo_unit_name'])} "
+        f"&& systemctl restart {shlex.quote(paths['udp_echo_unit_name'])} "
+        f"&& sleep 1 && systemctl is-active {shlex.quote(paths['udp_echo_unit_name'])}",
+        timeout=30,
+    )
+
+
+def _udp_probe_command(port: int) -> str:
+    probe = (
+        "import secrets,socket; "
+        "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); "
+        "s.settimeout(2); "
+        "p=b'ZPANEL-GOST-UDP-PROBE:'+secrets.token_bytes(16); "
+        f"s.sendto(p,('127.0.0.1',{int(port)})); "
+        "d,_=s.recvfrom(256); "
+        "assert d==p, 'UDP probe payload mismatch'; "
+        "print('udp_probe=ok')"
+    )
+    return f"python3 -c {shlex.quote(probe)}"
 
 
 def _unit_content(config_path: str, tunnel_id: str) -> str:
