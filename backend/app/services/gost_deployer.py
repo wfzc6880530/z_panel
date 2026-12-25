@@ -348,6 +348,8 @@ async def deploy_server_tunnel(tunnel_id: str) -> None:
             jumphost_key_path = jumphost_key_row.private_key_path
             tunnel_row.status = "deploying"
             tunnel_row.status_message = "Preparing GOST configuration for both endpoints."
+            tunnel_row.tcp_health_status = "unknown"
+            tunnel_row.udp_health_status = "unknown"
             tunnel_row.last_health_check = None
             await db.commit()
 
@@ -456,6 +458,8 @@ async def manage_server_tunnel(tunnel_id: str, action: str) -> None:
                 "uninstall": "uninstalling",
             }[action]
             tunnel_row.status_message = f"GOST {action} requested for both endpoints."
+            tunnel_row.tcp_health_status = "unknown"
+            tunnel_row.udp_health_status = "unknown"
             tunnel_row.last_health_check = None
             await db.commit()
 
