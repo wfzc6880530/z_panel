@@ -5,7 +5,7 @@ import StatusBadge from '@/components/StatusBadge'
 import { formatRelativeTime } from '@/lib/utils'
 import { toast } from '@/components/Toaster'
 import { useMaskIPs } from '@/hooks/useMaskIPs'
-import { Eye, EyeOff, Plus, RefreshCw, X, AlertTriangle } from 'lucide-react'
+import { Eye, EyeOff, Plus, Shield, RefreshCw, X, AlertTriangle } from 'lucide-react'
 
 export default function Jumphosts() {
   const { data: jumphosts, isLoading } = useJumphosts()
@@ -197,7 +197,6 @@ export default function Jumphosts() {
                 <th>Name</th>
                 <th>IP</th>
                 <th>SS Port</th>
-                <th>MTProxy</th>
                 <th>Status</th>
                 <th>Last Check</th>
                 <th className="text-right">Actions</th>
@@ -217,7 +216,7 @@ export default function Jumphosts() {
                     </td>
                     <td className="font-mono text-xs">{mask(j.ip)}</td>
                     <td className="text-xs font-mono text-muted-foreground">{j.shadowsocks_port || '—'}</td>
-                    <td><StatusBadge/ status={j.status} message={j.status_message} /></td>
+                    <td><StatusBadge status={j.status} message={j.status_message} /></td>
                     <td className="text-muted-foreground text-xs">
                       {j.last_health_check ? formatRelativeTime(j.last_health_check) : '-'}
                     </td>
@@ -254,7 +253,7 @@ export default function Jumphosts() {
                 </Fragment>
               ))}
               {jumphosts?.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">No jumphosts yet</td></tr>
+                <tr><td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">No jumphosts yet</td></tr>
               )}
             </tbody>
           </table>
