@@ -36,14 +36,18 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),
         sa.CheckConstraint("endpoint_a_jumphost_id <> endpoint_b_jumphost_id",
                            name="ck_gost_tunnels_distinct_endpoints"),
-        sa.CheckConstraint("tcp_listen_port <> tcp_forward_port",
-                           name="ck_gost_tunnels_distinct_a_ports"),
     )
     op.create_index("ix_gost_tunnels_endpoint_a", "gost_tunnels", ["endpoint_a_jumphost_id"])
     op.create_index("ix_gost_tunnels_endpoint_b", "gost_tunnels", ["endpoint_b_jumphost_id"])
+    op.create_index("uq_gost_tunnels_a_forward_port", "gost_tunnels",
+                    ["endpoint_a_jumphost_id", "tcp_forward_port"], unique=True)
+    op.create_index("uq_gost_tunnels_b_listen_port", "gost_tunnels",
+                    ["endpoint_b_jumphost_id", "tcp_listen_port"], unique=True)
 
 
 def downgrade() -> None:
+    op.drop_index("uq_gost_tunnels_b_listen_port", table_name="gost_tunnels")
+    op.drop_index("uq_gost_tunnels_a_forward_port", table_name="gost_tunnels")
     op.drop_index("ix_gost_tunnels_endpoint_b", table_name="gost_tunnels")
     op.drop_index("ix_gost_tunnels_endpoint_a", table_name="gost_tunnels")
     op.drop_table("gost_tunnels")
