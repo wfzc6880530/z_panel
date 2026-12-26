@@ -290,19 +290,10 @@ class JumphostCreate(BaseModel):
     ssh_port: int = Field(default=22, ge=1, le=65535)
     ssh_user: str = Field(default="root", min_length=1, max_length=255)
     ssh_key_id: uuid.UUID
-    install_mtproxy: bool = False
-    mtproxy_port: int = Field(default=443, ge=1, le=65535)
-    mtproxy_tls_domain: str = "www.google.com"
-
     @field_validator("ip")
     @classmethod
     def validate_ip(cls, v: str) -> str:
         return _validate_ip(v)
-
-    @field_validator("mtproxy_tls_domain")
-    @classmethod
-    def validate_tls_domain(cls, v: str) -> str:
-        return _validate_domain(v)
 
 
 class JumphostUpdate(BaseModel):
