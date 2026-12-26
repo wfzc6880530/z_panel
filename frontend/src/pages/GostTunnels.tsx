@@ -56,10 +56,6 @@ export default function GostTunnels() {
       toast({ title: 'A 端和 B 端不能是同一台机器', variant: 'destructive' })
       return
     }
-    if (form.tcp_listen_port === form.tcp_forward_port) {
-      toast({ title: 'A 端监听端口和客户端入口端口必须不同', variant: 'destructive' })
-      return
-    }
     if (!editing && form.auth_secret.trim().length < 16) {
       toast({ title: '首次创建请设置至少 16 位 GOST 认证密钥', variant: 'destructive' })
       return
@@ -135,14 +131,14 @@ export default function GostTunnels() {
                   <div className="text-xs text-muted-foreground mb-1">A 端 · GOST Client / 发起端</div>
                   <div className="font-medium">{hostName(t.endpoint_a_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_a_jumphost_id)}</div>
-                  <div className="mt-2 text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
-                  <div className="text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
+                  <div className="mt-2 text-xs">客户端转发入口：TCP {t.tcp_forward_port}</div>
                 </div>
                 <div className="rounded-lg border border-border/60 p-3">
                   <div className="text-xs text-muted-foreground mb-1">B 端 · GOST Server / 监听端</div>
                   <div className="font-medium">{hostName(t.endpoint_b_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_b_jumphost_id)}</div>
-                  <div className="mt-2 text-xs">本地目标：{t.target_host}:{t.target_port}</div>
+                  <div className="mt-2 text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
+                  <div className="text-xs">本地目标：{t.target_host}:{t.target_port}</div>
                 </div>
               </div>
               {t.status_message && <p className="text-xs text-muted-foreground">{t.status_message}</p>}
@@ -158,25 +154,25 @@ export default function GostTunnels() {
               <input className="input-glass" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="例如：东京 → 新加坡" />
             </div>
             <div className="rounded-lg border border-sky-500/20 p-3 space-y-2">
-              <div className="text-sm font-semibold flex items-center gap-2"><Server className="w-4 h-4" />A 端 · GOST Server（监听端）</div>
+              <div className="text-sm font-semibold flex items-center gap-2"><Server className="w-4 h-4" />A 端 · GOST Client（发起端）</div>
               <label className="block text-xs text-muted-foreground">从 Jumphosts 选择 A 端机器</label>
               <select className="input-glass" required value={form.endpoint_a_jumphost_id} onChange={e => setForm({ ...form, endpoint_a_jumphost_id: e.target.value })}>
                 <option value="">选择 A 端机器…</option>
                 {onlineHosts.map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
-                <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_forward_port} onChange={e => setForm({ ...form, tcp_forward_port: +e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_forward_port} onChange={e => setForm({ ...form, tcp_forward_port: +e.target.value })} /></div>
               </div>
             </div>
             <div className="rounded-lg border border-emerald-500/20 p-3 space-y-2">
-              <div className="text-sm font-semibold flex items-center gap-2"><ArrowDownUp className="w-4 h-4" />B 端 · GOST Client（发起端）</div>
+              <div className="text-sm font-semibold flex items-center gap-2"><ArrowDownUp className="w-4 h-4" />B 端 · GOST Server（监听端）</div>
               <label className="block text-xs text-muted-foreground">从 Jumphosts 选择 B 端机器</label>
               <select className="input-glass" required value={form.endpoint_b_jumphost_id} onChange={e => setForm({ ...form, endpoint_b_jumphost_id: e.target.value })}>
                 <option value="">选择 B 端机器…</option>
                 {onlineHosts.filter(h => h.id !== form.endpoint_a_jumphost_id).map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
+                <div><label className="block text-xs text-muted-foreground mb-1">TCP 隧道监听端口（B）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
                 <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标地址</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
                 <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
               </div>
