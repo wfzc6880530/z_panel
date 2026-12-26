@@ -65,7 +65,7 @@ export default function Jumphosts() {
     e.preventDefault()
     try {
       await createJumphost.mutateAsync(form)
-      toast({ title: 'Jumphost added', description: 'Provisioning started' })
+      toast({ title: 'Jumphost registered', description: 'No software was installed or changed on the server.' })
       setShowAdd(false)
       resetForm()
     } catch (err: any) {
@@ -164,7 +164,7 @@ export default function Jumphosts() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Jumphosts</h2>
-          <p className="text-sm text-muted-foreground mt-1">Manage relay / first-hop servers</p>
+          <p className="text-sm text-muted-foreground mt-1">Register and manage server connection details. Adding a Jumphost does not install or modify remote software.</p>
         </div>
         <div className="flex gap-2 items-center">
           <button
@@ -213,7 +213,7 @@ export default function Jumphosts() {
                   </select>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">Shadowsocks port and keys are auto-generated during provisioning.</p>
+              <p className="text-xs text-muted-foreground">Registration only. No sing-box, Shadowsocks, MTProxy, firewall, or system service changes are made on the remote server.</p>
               <div className="border-t border-border/40 pt-3">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input type="checkbox" checked={form.install_mtproxy} onChange={e => setForm({...form, install_mtproxy: e.target.checked})} className="rounded border-border" />
@@ -372,8 +372,6 @@ export default function Jumphosts() {
                     <td className="text-right space-x-1.5">
                       <button onClick={() => openEdit(j)} className="text-xs px-2.5 py-1 rounded-md border border-border hover:bg-accent hover:border-primary/30 transition-all">Edit</button>
                       <button onClick={() => setLogsId(j.id)} className="text-xs px-2.5 py-1 rounded-md border border-border hover:bg-accent hover:border-primary/30 transition-all">Logs</button>
-                      <button onClick={() => handleSync(j.id)} className="text-xs px-2.5 py-1 rounded-md border border-border hover:bg-accent hover:border-primary/30 transition-all">Sync</button>
-                      <button onClick={() => setReinstallId(j.id)} className="text-xs px-2.5 py-1 rounded-md border border-amber-600/40 text-amber-400 hover:bg-amber-500/10 transition-all">Reinstall</button>
                       <button onClick={() => setDeleteId(j.id)} className="text-xs px-2.5 py-1 rounded-md border border-red-600/40 text-red-400 hover:bg-red-500/10 transition-all">Delete</button>
                     </td>
                   </tr>
