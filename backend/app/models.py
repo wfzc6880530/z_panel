@@ -302,6 +302,47 @@ class ServerJumphostTunnel(Base):
         return bool(self.auth_secret)
 
 
+
+# ---------------------------------------------------------------------------
+# Dual-Jumphost GOST tunnels (A/B endpoints)
+# ---------------------------------------------------------------------------
+
+class GostTunnel(Base):
+    """A GOST tunnel between two independently managed Jumphost records."""
+    __tablename__ = "gost_tunnels"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    endpoint_a_jumphost_id = Column(
+        UUID(as_uuid=True), ForeignKey("jumphosts.id", ondelete="RESTRICT"), nullable=False
+    )
+    endpoint_b_jumphost_id = Column(
+        UUID(as_uuid=True), ForeignKey("jumphosts.id", ondelete="RESTRICT"), nullable=False
+    )
+    # A is the publicly reachable GOST listener; B initiates the reverse tunnel.
+    tcp_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    tcp_transport = Column(String(20), nullable=False, default="tls", server_default="tls")
+    tcp_listen_port = Column(Integer, nullable=False)
+    tcp_forward_port = Column(Integer, nullable=False)
+    target_host = Column(String(255), nullable=False, default="127.0.0.1", server_default="127.0.0.1")
+    target_port = Column(Integer, nullable=False)
+    auth_secret = Column(Text, nullable=True)  # Fernet-encrypted; never returned by API
+    status = Column(String(20), nullable=False, default="draft", server_default="draft")
+    status_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at = Column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    endpoint_a = relationship("Jumphost", foreign_keys=[endpoint_a_jumphost_id])
+    endpoint_b = relationship("Jumphost", foreign_keys=[endpoint_b_jumphost_id])
+
+    @property
+    def auth_secret_configured(self) -> bool:
+        return bool(self.auth_secret)
+
+
 # ---------------------------------------------------------------------------
 # Routing Rules
 # ---------------------------------------------------------------------------
