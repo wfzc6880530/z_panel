@@ -68,6 +68,34 @@ export function useSaveGostTunnel() {
   })
 }
 
+export interface GostTunnelCheckResult {
+  ok: boolean
+  mode: 'preflight-read-only' | 'live-end-to-end-test'
+  checks: { name: string; endpoint: string; status: 'pass' | 'warn' | 'fail'; detail: string }[]
+  tcp_health_status?: string
+  udp_health_status?: string
+}
+
+export function usePreflightGostTunnel() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await api.post('/gost-tunnels/' + id + '/preflight')
+      return data as GostTunnelCheckResult
+    },
+  })
+}
+
+export function useTestGostTunnel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await api.post('/gost-tunnels/' + id + '/test')
+      return data as GostTunnelCheckResult
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
 export function useDeployGostTunnel() {
   const qc = useQueryClient()
   return useMutation({

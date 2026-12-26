@@ -24,3 +24,11 @@ UDP 业务通过 GOST RUDP 封装在 TLS/WSS 的 TCP 数据通道中（UDP-over-
 - UDP 探测是 loopback echo 数据报往返，不等于 Hysteria2 完整握手。
 - 尚未实现订阅自动接入、Hysteria2 配置自动改写或原生 QUIC/UDP 承载。
 - 部署失败只清理本隧道 Z Panel 专属服务和文件，不修改 sing-box；防火墙规则不自动回收。
+
+
+## 部署前预检查与部署后真实测试
+
+- `POST /api/gost-tunnels/{id}/preflight`：只读 SSH 检查 A/B 的私钥文件、固定主机指纹连接、Linux 架构、部署依赖、A 端端口绑定冲突、B 端到 A 的路由以及 B 端 TCP 目标服务。不会安装 GOST、写文件、改防火墙或重启服务。
+- UDP 目标服务不支持通用无副作用探测；预检查只验证目标 DNS，不向业务 UDP 端口发送任意数据。云安全组/外部防火墙作为人工确认警告。
+- `POST /api/gost-tunnels/{id}/test`：仅对已部署隧道运行真实探测，检查 B 端 GOST Client、A 端监听端口、TCP 入口连接，以及 UDP 随机数据报经 RUDP 到 B 端 loopback echo 后返回的往返结果。
+- TCP 测试是端口级连接测试，不发送应用层业务数据；UDP 测试验证数据报往返，不等同于 Hysteria2 完整握手或实际用户流量验收。

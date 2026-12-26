@@ -140,6 +140,38 @@ async def update_gost_tunnel(
     return tunnel
 
 
+@router.post("/{tunnel_id}/preflight")
+async def preflight_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    result = await db.execute(select(GostTunnel).where(GostTunnel.id == tunnel_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="GOST 隧道不存在")
+    from app.services.dual_jumphost_gost_checks import preflight_dual_jumphost_gost
+    try:
+        return await preflight_dual_jumphost_gost(tunnel_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@router.post("/{tunnel_id}/test")
+async def test_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    result = await db.execute(select(GostTunnel).where(GostTunnel.id == tunnel_id))
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="GOST 隧道不存在")
+    from app.services.dual_jumphost_gost_checks import test_dual_jumphost_gost
+    try:
+        return await test_dual_jumphost_gost(tunnel_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @router.post("/{tunnel_id}/deploy")
 async def deploy_gost_tunnel(
     tunnel_id: str,

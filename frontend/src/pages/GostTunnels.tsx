@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownUp, Plus, Save, Trash2, ShieldCheck, Server } from 'lucide-react'
 import { useJumphosts } from '@/api/jumphosts'
-import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, useDeployGostTunnel, useManageGostTunnel, type GostTunnel, type GostTunnelPayload } from '@/api/gost-tunnels'
+import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, useDeployGostTunnel, useManageGostTunnel, usePreflightGostTunnel, useTestGostTunnel, type GostTunnel, type GostTunnelPayload, type GostTunnelCheckResult } from '@/api/gost-tunnels'
 import { toast } from '@/components/Toaster'
 
 const emptyForm = {
@@ -28,6 +28,9 @@ export default function GostTunnels() {
   const deleteTunnel = useDeleteGostTunnel()
   const deployTunnel = useDeployGostTunnel()
   const manageTunnel = useManageGostTunnel()
+  const preflightTunnel = usePreflightGostTunnel()
+  const testTunnel = useTestGostTunnel()
+  const [checkResults, setCheckResults] = useState<Record<string, GostTunnelCheckResult>>({})
   const [editing, setEditing] = useState<GostTunnel | null>(null)
   const [form, setForm] = useState(emptyForm)
   const onlineHosts = useMemo(() => (hosts || []).filter(h => h.status === 'online'), [hosts])
@@ -118,6 +121,26 @@ export default function GostTunnels() {
     }
   }
 
+  const preflight = async (t: GostTunnel) => {
+    try {
+      const result = await preflightTunnel.mutateAsync(t.id)
+      setCheckResults(prev => ({ ...prev, [t.id]: result }))
+      toast({ title: result.ok ? '预检查完成' : '预检查发现问题', description: result.ok ? '没有发现阻止部署的检查项；请留意警告。' : '请先处理失败项，再进行部署。', variant: result.ok ? 'default' : 'destructive' })
+    } catch (err: any) {
+      toast({ title: '预检查失败', description: err.response?.data?.detail || '无法完成双端只读检查', variant: 'destructive' })
+    }
+  }
+
+  const liveTest = async (t: GostTunnel) => {
+    try {
+      const result = await testTunnel.mutateAsync(t.id)
+      setCheckResults(prev => ({ ...prev, [t.id]: result }))
+      toast({ title: result.ok ? '双端真实测试通过' : '双端真实测试未通过', description: result.ok ? 'TCP/UDP 已启用协议的端到端探测通过。' : '请查看测试明细和服务状态。', variant: result.ok ? 'default' : 'destructive' })
+    } catch (err: any) {
+      toast({ title: '真实测试失败', description: err.response?.data?.detail || '无法完成端到端探测', variant: 'destructive' })
+    }
+  }
+
   const manage = async (t: GostTunnel, action: 'stop' | 'restart' | 'uninstall') => {
     const labels = { stop: '停止', restart: '重启', uninstall: '卸载' }
     if (!window.confirm('确认' + labels[action] + '隧道“' + t.name + '”在 A、B 两端的 GOST 服务吗？卸载只清理本隧道专属文件和服务，不会删除防火墙规则。')) return
@@ -169,7 +192,9 @@ export default function GostTunnels() {
                   <div className="text-xs text-muted-foreground mt-1">状态：{t.status} · {t.auth_secret_configured ? '认证密钥已设置' : '未设置认证密钥'}</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => preflight(t)} disabled={preflightTunnel.isPending} className="btn-ghost text-xs">部署前检查</button>}
                   {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => deploy(t)} disabled={!t.auth_secret_configured || deployTunnel.isPending} className="btn-ghost text-xs">部署</button>}
+                  {t.status === 'deployed' && <button onClick={() => liveTest(t)} disabled={testTunnel.isPending} className="btn-ghost text-xs">真实测试</button>}
                   {t.status === 'deployed' && <button onClick={() => manage(t, 'stop')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">停止</button>}
                   {['deployed', 'stopped', 'error'].includes(t.status) && <button onClick={() => manage(t, 'restart')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">重启</button>}
                   {['deployed', 'stopped', 'error'].includes(t.status) && <button onClick={() => manage(t, 'uninstall')} disabled={manageTunnel.isPending} className="btn-ghost text-xs text-red-400">卸载</button>}
@@ -195,6 +220,13 @@ export default function GostTunnels() {
                   <div className="text-xs">TCP 健康：{t.tcp_health_status}</div>
                 </div>
               </div>
+              {checkResults[t.id] && <div className="rounded-lg border border-border/60 p-3 space-y-2">
+                <div className="text-xs font-semibold">{checkResults[t.id].mode === 'preflight-read-only' ? '最近一次部署前只读检查' : '最近一次双端真实测试'} · {checkResults[t.id].ok ? '通过' : '存在失败项'}</div>
+                {checkResults[t.id].checks.map((item, index) => <div key={index} className="text-xs flex items-start gap-2">
+                  <span className={item.status === 'pass' ? 'text-emerald-500' : item.status === 'warn' ? 'text-amber-500' : 'text-red-500'}>{item.status === 'pass' ? '✓' : item.status === 'warn' ? '!' : '×'}</span>
+                  <div><span className="font-medium">{item.endpoint} · {item.name}</span><div className="text-muted-foreground break-all">{item.detail}</div></div>
+                </div>)}
+              </div>}
               {t.status_message && <p className="text-xs text-muted-foreground">{t.status_message}</p>}
             </div>
           )) : <div className="glass rounded-xl p-8 text-center text-sm text-muted-foreground">尚未创建 GOST 隧道配置</div>}
