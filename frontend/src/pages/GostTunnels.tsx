@@ -191,6 +191,13 @@ export default function GostTunnels() {
                 <option value="">选择 A 端机器…</option>
                 {onlineHosts.map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
+              <div>
+                <label className="block text-xs text-muted-foreground mb-1">隧道传输方式</label>
+                <select className="input-glass" value={form.tcp_transport} onChange={e => setForm({ ...form, tcp_transport: e.target.value as 'tls' | 'wss' })}>
+                  <option value="tls">TLS</option>
+                  <option value="wss">WSS（WebSocket over TLS）</option>
+                </select>
+              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div><label className="block text-xs text-muted-foreground mb-1">TCP 隧道监听端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
                 <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_forward_port} onChange={e => setForm({ ...form, tcp_forward_port: +e.target.value })} /></div>
