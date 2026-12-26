@@ -162,81 +162,17 @@ async def get_traffic_history(
 
 
 @router.post("/{jumphost_id}/install-mtproxy")
-async def install_mtproxy(
-    jumphost_id: str,
-    body: MtproxyInstallRequest,
-    db: AsyncSession = Depends(get_db),
-    _: AdminUser = Depends(get_current_user),
-):
-    result = await db.execute(select(Jumphost).where(Jumphost.id == jumphost_id))
-    jumphost = result.scalar_one_or_none()
-    if not jumphost:
-        raise HTTPException(status_code=404, detail="Jumphost not found")
-
-    if jumphost.mtproxy_enabled:
-        raise HTTPException(status_code=400, detail="MTProxy is already installed")
-
-    if jumphost.status not in ("online", "error"):
-        raise HTTPException(status_code=400, detail=f"Jumphost must be online (current: {jumphost.status})")
-
-    pool = await _get_arq_pool()
-    await pool.enqueue_job("task_install_mtproxy_jumphost", str(jumphost.id), body.port, body.tls_domain)
-    await pool.close()
-
-    return {"message": "MTProxy installation queued"}
-
-
 @router.delete("/{jumphost_id}/uninstall-mtproxy")
-async def uninstall_mtproxy(
-    jumphost_id: str,
-    db: AsyncSession = Depends(get_db),
-    _: AdminUser = Depends(get_current_user),
-):
-    result = await db.execute(select(Jumphost).where(Jumphost.id == jumphost_id))
-    jumphost = result.scalar_one_or_none()
-    if not jumphost:
-        raise HTTPException(status_code=404, detail="Jumphost not found")
-
-    if not jumphost.mtproxy_enabled:
-        raise HTTPException(status_code=400, detail="MTProxy is not installed")
-
-    pool = await _get_arq_pool()
-    if jumphost.mtproxy_relay_server_id:
-        await pool.enqueue_job("task_uninstall_mtproxy_relay", str(jumphost.id))
-    else:
-        await pool.enqueue_job("task_uninstall_mtproxy_jumphost", str(jumphost.id))
-    await pool.close()
-
-    return {"message": "MTProxy uninstall queued"}
-
-
 @router.post("/{jumphost_id}/setup-relay")
-async def setup_relay(
+async def disabled_jumphost_addons(
     jumphost_id: str,
-    body: MtproxyRelayRequest,
     db: AsyncSession = Depends(get_db),
     _: AdminUser = Depends(get_current_user),
 ):
     result = await db.execute(select(Jumphost).where(Jumphost.id == jumphost_id))
-    jumphost = result.scalar_one_or_none()
-    if not jumphost:
+    if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Jumphost not found")
-
-    if jumphost.mtproxy_enabled:
-        raise HTTPException(status_code=400, detail="MTProxy is already active (direct or relay)")
-
-    if jumphost.status not in ("online", "error"):
-        raise HTTPException(status_code=400, detail=f"Jumphost must be online (current: {jumphost.status})")
-
-    pool = await _get_arq_pool()
-    await pool.enqueue_job(
-        "task_install_mtproxy_relay", str(jumphost.id), str(body.server_id),
-        body.port, body.tls_domain,
-    )
-    await pool.close()
-
-    return {"message": "MTProxy relay setup queued"}
-
+    raise HTTPException(status_code=410, detail="MTProxy installation and relay management are disabled in the Jumphost registry.")
 
 @router.get("/{jumphost_id}/logs")
 async def get_jumphost_logs(
