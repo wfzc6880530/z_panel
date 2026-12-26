@@ -135,7 +135,7 @@ export default function GostTunnels() {
 
       <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 text-sm space-y-1">
         <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />当前版本：TCP 双端部署阶段</div>
-        <p className="text-muted-foreground">保存配置不会修改远端机器。只有点击“部署”才会通过 A、B 各自的 SSH Key 部署专属 GOST 服务；部署后还会从 A 端入口尝试连接 B 端目标端口；这只是 TCP 连通探测，不代表 VLESS Reality 上层业务已完成验收。</p>
+        <p className="text-muted-foreground">保存配置不会修改远端机器。只有点击“部署”才会通过 A、B 各自的 SSH Key 部署专属 GOST 服务；部署顺序：A 端 Server 先监听，B 端 Client 主动连接；A 端同时开放隧道端口和客户端入口，B 端填写本地目标。部署后会做一次 TCP 连接探测。云厂商安全组仍需单独放行：隧道端口建议仅允许 B 的公网 IP，入口端口按客户端来源限制。TCP 探测通过不等于 VLESS Reality 上层业务已验收。</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
