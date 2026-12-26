@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownUp, Plus, Save, Trash2, ShieldCheck, Server, AlertTriangle } from 'lucide-react'
+import { ArrowDownUp, Plus, Save, Trash2, ShieldCheck, Server } from 'lucide-react'
 import { useJumphosts } from '@/api/jumphosts'
 import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, type GostTunnel, type GostTunnelPayload } from '@/api/gost-tunnels'
 import { toast } from '@/components/Toaster'
