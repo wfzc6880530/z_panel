@@ -62,7 +62,7 @@ class DualJumphostGostConfigTests(unittest.TestCase):
         )
         udp = next(s for s in config["services"] if s["handler"]["type"] == "rudp")
         self.assertEqual(udp["addr"], ":24003")
-        self.assertTrue(udp["listener"]["metadata"]["keepalive"])
+        self.assertEqual(udp["listener"]["metadata"]["ttl"], "60s")
         self.assertEqual(udp["forwarder"]["nodes"][0]["addr"], "127.0.0.1:443")
         self.assertEqual(len(config["chains"]), 1)
         self.assertEqual(config["chains"][0]["name"], udp["listener"]["chain"])

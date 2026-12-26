@@ -109,7 +109,7 @@ export default function GostTunnels() {
   }
 
   const deploy = async (t: GostTunnel) => {
-    if (!window.confirm('确认在 A（' + hostName(t.endpoint_a_jumphost_id) + '）和 B（' + hostName(t.endpoint_b_jumphost_id) + '）两端部署 GOST 吗？这会安装专属 GOST 服务并在 A 端开放配置的 TCP 端口。')) return
+    if (!window.confirm('确认在 A（' + hostName(t.endpoint_a_jumphost_id) + '）和 B（' + hostName(t.endpoint_b_jumphost_id) + '）两端部署 GOST 吗？这会安装专属 GOST 服务并在 A 端开放配置的 TCP/UDP 入口端口。')) return
     try {
       await deployTunnel.mutateAsync(t.id)
       toast({ title: 'GOST 部署任务已排队', description: '先部署 A 端 Server，再部署 B 端 Client。' })
@@ -155,7 +155,7 @@ export default function GostTunnels() {
 
       <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 text-sm space-y-1">
         <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />TCP + UDP 双协议隧道</div>
-        <p className="text-muted-foreground">TCP 和 UDP 业务复用同一条经过认证的 TLS/WSS GOST Tunnel；TCP 使用 RTCP，UDP 使用 RUDP，并启用 UDP 会话保持。保存配置不会修改远端机器，只有点击“部署”才会通过 A、B 各自 SSH Key 部署。A 端隧道承载端口仅建议允许 B 的公网 IP；TCP/UDP 业务入口按客户端来源限制。UDP 探测会通过独立的 loopback echo 服务验证数据报往返。云厂商安全组仍需单独配置。</p>
+        <p className="text-muted-foreground">TCP 和 UDP 业务复用同一条经过认证的 TLS/WSS GOST Tunnel；TCP 使用 RTCP，UDP 使用 RUDP，并将 RUDP 会话 TTL 设为 60 秒。保存配置不会修改远端机器，只有点击“部署”才会通过 A、B 各自 SSH Key 部署。A 端隧道承载端口仅建议允许 B 的公网 IP；TCP/UDP 业务入口按客户端来源限制。UDP 探测会通过独立的 loopback echo 服务验证数据报往返。云厂商安全组仍需单独配置。</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">

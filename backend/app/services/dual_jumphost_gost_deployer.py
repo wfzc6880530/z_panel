@@ -100,7 +100,7 @@ def generate_b_client_config(tunnel, a_host: str, ca_file: str, auth_secret: str
             "handler": {"type": "rudp"},
             "listener": {
                 "type": "rudp", "chain": chain_name,
-                "metadata": {"keepalive": True, "ttl": "60s"},
+                "metadata": {"ttl": "60s"},
             },
             "forwarder": {"nodes": [{
                 "name": "b-local-udp-target",
@@ -113,7 +113,7 @@ def generate_b_client_config(tunnel, a_host: str, ca_file: str, auth_secret: str
             "handler": {"type": "rudp"},
             "listener": {
                 "type": "rudp", "chain": chain_name,
-                "metadata": {"keepalive": True, "ttl": "15s"},
+                "metadata": {"ttl": "15s"},
             },
             "forwarder": {"nodes": [{
                 "name": "b-loopback-udp-echo",

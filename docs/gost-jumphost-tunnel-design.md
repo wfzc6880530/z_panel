@@ -7,7 +7,7 @@
 - A 的 TLS/WSS Tunnel listener 是共享承载通道；B 主动建立连接。
 - TCP 业务由 RTCP 反向转发；UDP 业务由 RUDP 反向转发。
 - TCP 和 UDP 复用同一条经过认证的 GOST Tunnel 连接。
-- UDP RUDP listener 启用 keepalive，并配置 60 秒 TTL。
+- UDP RUDP listener 配置 60 秒 TTL，避免空闲会话过早失效。
 - A 的 TCP 隧道承载端口仅允许 B 的公网 IP；TCP/UDP 业务入口按需要开放。云安全组仍需单独配置。
 - UDP 健康检查使用 B 端 loopback UDP echo 服务，经 A 端 loopback-only RUDP probe 入口做数据报往返验证。
 - 每条隧道使用独立 GOST 配置、systemd unit、证书和认证密钥；不覆盖 sing-box 或系统 GOST。
