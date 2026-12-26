@@ -122,8 +122,8 @@ async def deploy_gost_tunnel(
         raise HTTPException(status_code=400, detail="当前仅支持启用 TCP 隧道")
     if not tunnel.auth_secret:
         raise HTTPException(status_code=400, detail="请先配置 GOST 隧道认证密钥")
-    if tunnel.status in ("queued", "deploying"):
-        raise HTTPException(status_code=409, detail="该隧道部署任务正在执行")
+    if tunnel.status not in ("draft", "error", "uninstalled"):
+        raise HTTPException(status_code=409, detail="只有草稿、失败或已卸载的隧道可以重新部署")
 
     a_host, b_host = await _get_endpoints(
         db, tunnel.endpoint_a_jumphost_id, tunnel.endpoint_b_jumphost_id
@@ -153,6 +153,68 @@ async def deploy_gost_tunnel(
     tunnel.status_message = "部署任务已排队：先在 A 端启动 GOST Server，再由 B 端主动连接。"
     await db.commit()
     return {"message": "GOST 双端部署任务已排队", "status": "queued", "job_id": job.job_id}
+
+
+async def _queue_gost_lifecycle(tunnel_id: str, action: str, db: AsyncSession):
+    result = await db.execute(select(GostTunnel).where(GostTunnel.id == tunnel_id))
+    tunnel = result.scalar_one_or_none()
+    if not tunnel:
+        raise HTTPException(status_code=404, detail="GOST 隧道不存在")
+    allowed = {
+        "stop": ("deployed",),
+        "restart": ("stopped", "deployed", "error"),
+        "uninstall": ("deployed", "stopped", "error"),
+    }[action]
+    if tunnel.status not in allowed:
+        raise HTTPException(status_code=409, detail=f"当前状态 {tunnel.status} 不允许执行 {action}")
+    from app.worker import _parse_redis_url
+    pool = await create_pool(_parse_redis_url(settings.REDIS_URL))
+    try:
+        job = await pool.enqueue_job(
+            "task_manage_dual_jumphost_gost",
+            str(tunnel.id),
+            action,
+            _job_id=f"gost-dual-{action}-{tunnel.id}",
+        )
+    finally:
+        await pool.close()
+    if job is None:
+        raise HTTPException(status_code=409, detail="该隧道操作任务已在队列中")
+    tunnel.status = {
+        "stop": "stopping",
+        "restart": "restarting",
+        "uninstall": "uninstalling",
+    }[action]
+    tunnel.status_message = f"GOST {action} 操作已排队。"
+    await db.commit()
+    return {"message": f"GOST {action} 任务已排队", "status": tunnel.status, "job_id": job.job_id}
+
+
+@router.post("/{tunnel_id}/stop")
+async def stop_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle(tunnel_id, "stop", db)
+
+
+@router.post("/{tunnel_id}/restart")
+async def restart_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle(tunnel_id, "restart", db)
+
+
+@router.post("/{tunnel_id}/uninstall")
+async def uninstall_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    return await _queue_gost_lifecycle(tunnel_id, "uninstall", db)
 
 
 @router.delete("/{tunnel_id}")
