@@ -2,7 +2,9 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "018_add_udp_to_dual_jumphost_gost"
+# Alembic's default alembic_version.version_num column is VARCHAR(32).
+# Keep revision identifiers within that limit.
+revision = "018_udp_dual_gost"
 down_revision = "017"
 branch_labels = None
 depends_on = None
