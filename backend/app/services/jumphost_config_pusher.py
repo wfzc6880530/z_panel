@@ -1,1 +1,11 @@
-"""Legacy Jumphost sing-box config pushing is intentionally disabled."""\nimport logging\n\nlogger = logging.getLogger(__name__)\n\n\nasync def push_config_to_jumphost(jumphost_id: str) -> None:\n    logger.warning(\n        "Ignored legacy config-push task for Jumphost %s; remote config changes are disabled.",\n        jumphost_id,\n    )\n
+"""Legacy Jumphost sing-box config pushing is intentionally disabled."""
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+async def push_config_to_jumphost(jumphost_id: str) -> None:
+    logger.warning(
+        "Ignored legacy config-push task for Jumphost %s; remote config changes are disabled.",
+        jumphost_id,
+    )
