@@ -64,10 +64,10 @@ export default function Jumphosts() {
     }
   }
 
-  const handleDelete = async (force = false) => {
+  const handleDelete = async () => {
     if (!deleteId) return
     try {
-      await deleteJumphost.mutateAsync({ id: deleteId, force })
+      await deleteJumphost.mutateAsync({ id: deleteId })
       toast({ title: 'Jumphost deleted' })
     } catch (err: any) {
       toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
@@ -196,7 +196,7 @@ export default function Jumphosts() {
               <tr>
                 <th>Name</th>
                 <th>IP</th>
-                <th>SS Port</th>
+                <th>SSH Port</th>
                 <th>Status</th>
                 <th>Last Check</th>
                 <th className="text-right">Actions</th>
@@ -215,7 +215,7 @@ export default function Jumphosts() {
                       </div>
                     </td>
                     <td className="font-mono text-xs">{mask(j.ip)}</td>
-                    <td className="text-xs font-mono text-muted-foreground">{j.shadowsocks_port || '—'}</td>
+                    <td className="text-xs font-mono text-muted-foreground">{j.ssh_port}</td>
                     <td><StatusBadge status={j.status} message={j.status_message} /></td>
                     <td className="text-muted-foreground text-xs">
                       {j.last_health_check ? formatRelativeTime(j.last_health_check) : '-'}
@@ -266,7 +266,7 @@ export default function Jumphosts() {
           <div className="modal-backdrop" onClick={() => setLogsId(null)} />
           <div className="modal-content max-w-3xl flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
-              <h3 className="text-lg font-semibold">Logs — <span className="text-primary">{logsJh?.name || 'Jumphost'}</span></h3>
+              <h3 className="text-lg font-semibold">System Logs — <span className="text-primary">{logsJh?.name || 'Jumphost'}</span></h3>
               <div className="flex items-center gap-2">
                 <button onClick={() => refetchLogs()} className="btn-ghost text-xs px-3 py-1.5 flex items-center gap-1.5">
                   <RefreshCw className="w-3 h-3" /> Refresh
@@ -300,14 +300,11 @@ export default function Jumphosts() {
               <div>
                 <h3 className="text-lg font-semibold">Delete Jumphost</h3>
                 <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  This will remove the jumphost from the panel. Cannot be undone.
+                  This only removes the server record from the panel. It does not connect to the server or change any remote software. This cannot be undone.
                 </p>
               </div>
             </div>
             <div className="flex justify-between mt-6">
-              <button onClick={() => handleDelete(true)} disabled={deleteJumphost.isPending} className="text-xs px-3 py-1.5 rounded-md border border-red-600/30 text-red-400/70 hover:text-red-400 hover:bg-red-500/10 transition-all disabled:opacity-50" title="Skip SSH cleanup">
-                Force Delete
-              </button>
               <div className="flex gap-3">
                 <button onClick={() => setDeleteId(null)} className="btn-ghost" disabled={deleteJumphost.isPending}>Cancel</button>
                 <button onClick={() => handleDelete(false)} disabled={deleteJumphost.isPending} className="px-4 py-2 text-sm rounded-lg font-semibold bg-red-600 hover:bg-red-500 text-white hover:shadow-[0_0_16px_-4px_rgba(239,68,68,0.35)] transition-all duration-200 disabled:opacity-50">
