@@ -137,6 +137,10 @@ async def deploy_gost_tunnel(
         if not key_result.scalar_one_or_none():
             raise HTTPException(status_code=409, detail=f"{label} 端未配置 SSH Key")
 
+    tunnel.status = "queued"
+    tunnel.status_message = "部署任务已排队：先在 A 端启动 GOST Server，再由 B 端主动连接。"
+    await db.commit()
+
     from app.worker import _parse_redis_url
     pool = await create_pool(_parse_redis_url(settings.REDIS_URL))
     try:
@@ -145,13 +149,18 @@ async def deploy_gost_tunnel(
             str(tunnel.id),
             _job_id=f"gost-dual-deploy-{tunnel.id}",
         )
+    except Exception:
+        tunnel.status = "error"
+        tunnel.status_message = "部署任务入队失败，请检查 Redis/Worker。"
+        await db.commit()
+        raise
     finally:
         await pool.close()
     if job is None:
+        tunnel.status = "error"
+        tunnel.status_message = "部署任务未入队（可能已有同 ID 任务）。"
+        await db.commit()
         raise HTTPException(status_code=409, detail="该隧道部署任务已在队列中")
-    tunnel.status = "queued"
-    tunnel.status_message = "部署任务已排队：先在 A 端启动 GOST Server，再由 B 端主动连接。"
-    await db.commit()
     return {"message": "GOST 双端部署任务已排队", "status": "queued", "job_id": job.job_id}
 
 
@@ -167,6 +176,14 @@ async def _queue_gost_lifecycle(tunnel_id: str, action: str, db: AsyncSession):
     }[action]
     if tunnel.status not in allowed:
         raise HTTPException(status_code=409, detail=f"当前状态 {tunnel.status} 不允许执行 {action}")
+    tunnel.status = {
+        "stop": "stopping",
+        "restart": "restarting",
+        "uninstall": "uninstalling",
+    }[action]
+    tunnel.status_message = f"GOST {action} 操作已排队。"
+    await db.commit()
+
     from app.worker import _parse_redis_url
     pool = await create_pool(_parse_redis_url(settings.REDIS_URL))
     try:
@@ -176,17 +193,18 @@ async def _queue_gost_lifecycle(tunnel_id: str, action: str, db: AsyncSession):
             action,
             _job_id=f"gost-dual-{action}-{tunnel.id}",
         )
+    except Exception:
+        tunnel.status = "error"
+        tunnel.status_message = f"GOST {action} 任务入队失败，请检查 Redis/Worker。"
+        await db.commit()
+        raise
     finally:
         await pool.close()
     if job is None:
+        tunnel.status = "error"
+        tunnel.status_message = f"GOST {action} 任务未入队（可能已有同 ID 任务）。"
+        await db.commit()
         raise HTTPException(status_code=409, detail="该隧道操作任务已在队列中")
-    tunnel.status = {
-        "stop": "stopping",
-        "restart": "restarting",
-        "uninstall": "uninstalling",
-    }[action]
-    tunnel.status_message = f"GOST {action} 操作已排队。"
-    await db.commit()
     return {"message": f"GOST {action} 任务已排队", "status": tunnel.status, "job_id": job.job_id}
 
 
