@@ -1,28 +1,37 @@
-# Z Panel GOST 跳板机隧道设计
+# Z Panel GOST 双 Jumphost 隧道设计
 
-> 当前新版分支：`feature/gost-dual-endpoint-management`
-> 新版采用 **A/B 两端均从 Jumphosts 选择** 的独立隧道模型。旧的 Server → Jumphost 单绑定实现保留为兼容代码，不再作为新版 GOST 管理入口。
->
-> **当前完成范围：双端配置管理（阶段一）**。已增加独立 `gost_tunnels` 数据表、CRUD API 和 GOST Tunnels 页面。保存只写入面板数据库；尚未实现新版 A/B 双 Jumphost 的远端部署、systemd 生命周期、健康检查和订阅接入。不能将当前配置标记为已部署或生产可用。
+> 当前开发分支：`feature/gost-dual-endpoint-management`
+> 当前范围：TCP 双端部署与基础端到端连通检查。仅修改 GitHub 开发分支，不连接生产服务器。
 
-## 新版双端模型（当前分支）
+## 正确的双端角色与流量方向
 
-- **A 端：GOST Client / 发起端**，从 Jumphosts 选择。A 端主动连接 B 端，并提供本机客户端转发入口。
-- **B 端：GOST Server / 监听端**，也从 Jumphosts 选择。B 端监听 GOST 隧道连接，并将流量转发到 B 端配置的本地目标服务。
-- A、B 必须是两条不同的 Jumphost 记录；两端各自的 SSH 地址、SSH 端口、SSH 用户、SSH Key 和主机指纹都从各自 Jumphost 记录读取，不能共用 A 端的 SSH 凭据去操作 B 端。
-- **GOST 认证密钥**独立于 SSH Key，数据库中使用 Fernet 加密，API 只返回是否已配置，不返回明文。
-- TCP 客户端转发入口端口属于 A 端；TCP 隧道监听端口属于 B 端；B 端另行配置本地目标地址和端口。
-- 配置保存只更新数据库，不登录远端机器、不安装 GOST、不改防火墙、不重启 sing-box。
+- **A 端：GOST Server（监听端）**，从 Jumphosts 选择。A 端有两个 TCP 端口：隧道监听端口，以及供客户端访问的反向转发入口端口。
+- **B 端：GOST Client（发起端）**，也从 Jumphosts 选择。B 主动连接 A，转发目标是 B 本机或 B 可访问的目标地址和端口。
+- 数据路径：客户端 → A 的转发入口 → GOST 隧道 → B 的本地目标服务。
+- A、B 必须是不同 Jumphost 记录；SSH 地址、SSH 端口、SSH 用户、SSH Key、主机指纹分别从各自记录读取。
+- GOST 认证密钥与 SSH Key 分离，数据库 Fernet 加密；API 不返回明文。
+- A 的隧道监听端口与客户端入口端口必须不同，且同一 A 机器上不可与其他隧道端口冲突。
 
-### 下一阶段部署职责
+## 当前已实现
 
-1. 通过 B 端自己的 SSH Key 在 B 端部署 GOST Server，配置 TLS/WSS 监听。
-2. 通过 A 端自己的 SSH Key 在 A 端部署 GOST Client，主动连接 B 端监听端口。
-3. 在 A 端建立客户端转发入口，并将流量经隧道转发到 B 端配置的本地目标服务。
-4. A、B 两端分别执行配置校验、systemd 状态检查和 TCP 端到端探测。
-5. 只有端到端探测通过，才能显示为健康；不能把“进程 active”误认为隧道可用。
-6. UDP/Hysteria2 需单独实现并实测，不能因为 TCP 可用就自动认为 UDP 也可用。
-7. 订阅接入另设开关，只有健康隧道才允许被订阅选用。
+1. 独立 `gost_tunnels` 数据表、CRUD API、A/B Jumphost 选择页面。
+2. 显式点击“部署”后，通过 ARQ Worker 异步部署；保存配置不会触碰远端机器。
+3. A 端先部署 GOST Server；B 端再部署 GOST Client，分别使用自己的 SSH Key 和已固定的 SSH 主机指纹。
+4. 固定 GOST v3.3.3，按 amd64/arm64 下载并校验 SHA-256；使用独立 `/etc/zpanel-gost/` 配置、专属 systemd unit，不覆盖 sing-box 配置或服务。
+5. 为每条隧道生成独立 CA/服务器证书；B 端校验 A 端证书；使用独立 GOST 认证密钥。
+6. A 端 UFW 如处于 active：隧道监听端口仅允许 B 端 IP，客户端入口端口按配置开放。云厂商安全组仍需管理员单独设置。
+7. 部署后检查 A/B systemd 服务、A 端监听端口，并从 A 端入口尝试建立到 B 端目标服务的 TCP 连接。
+8. 提供停止、重启、卸载操作；卸载只清理本隧道专属 unit 和配置，不删除共用 GOST 二进制，不碰 sing-box。为避免误删其他服务依赖，UFW 规则保留。
+
+## 当前边界与验收要求
+
+- 当前只支持 TCP + TLS/WSS；UDP/Hysteria2 尚未实现。
+- 部署成功表示基础 TCP 连接探测通过，不代表 VLESS Reality 等上层业务协议已完成测试。
+- 部署依赖两端 Jumphost 状态为 online、SSH Key 可用且 SSH 主机指纹已固定。
+- A 端云安全组应允许 B 的公网 IP 访问隧道监听端口；客户端入口端口只开放给实际需要访问的客户端来源。
+- 若目标服务在 B 端未监听，部署会失败并尝试回滚本隧道专属服务；回滚不自动删除防火墙规则。
+- 生产使用前仍需在隔离测试机上验证 TLS/WSS、端口策略、重启持久化、停止/卸载和多隧道端口隔离。
+- 订阅接入未实现；不能仅凭 systemd active 就把隧道自动用于订阅。
 
 ---
 
