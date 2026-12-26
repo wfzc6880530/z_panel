@@ -319,7 +319,7 @@ class GostTunnel(Base):
     endpoint_b_jumphost_id = Column(
         UUID(as_uuid=True), ForeignKey("jumphosts.id", ondelete="RESTRICT"), nullable=False
     )
-    # A is the publicly reachable GOST listener; B initiates the reverse tunnel.
+    # A is the GOST client/initiator; B is the GOST server/listener.
     tcp_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
     tcp_transport = Column(String(20), nullable=False, default="tls", server_default="tls")
     tcp_listen_port = Column(Integer, nullable=False)
