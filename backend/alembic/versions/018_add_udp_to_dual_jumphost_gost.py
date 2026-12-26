@@ -3,7 +3,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "018_add_udp_to_dual_jumphost_gost"
-down_revision = "017_create_dual_jumphost_gost_tunnels"
+down_revision = "017"
 branch_labels = None
 depends_on = None
 
