@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownUp, Plus, Save, Trash2, ShieldCheck, Server } from 'lucide-react'
 import { useJumphosts } from '@/api/jumphosts'
-import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, useDeployGostTunnel, type GostTunnel, type GostTunnelPayload } from '@/api/gost-tunnels'
+import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, useDeployGostTunnel, useManageGostTunnel, type GostTunnel, type GostTunnelPayload } from '@/api/gost-tunnels'
 import { toast } from '@/components/Toaster'
 
 const emptyForm = {
@@ -23,6 +23,7 @@ export default function GostTunnels() {
   const saveTunnel = useSaveGostTunnel()
   const deleteTunnel = useDeleteGostTunnel()
   const deployTunnel = useDeployGostTunnel()
+  const manageTunnel = useManageGostTunnel()
   const [editing, setEditing] = useState<GostTunnel | null>(null)
   const [form, setForm] = useState(emptyForm)
   const onlineHosts = useMemo(() => (hosts || []).filter(h => h.status === 'online'), [hosts])
@@ -97,6 +98,17 @@ export default function GostTunnels() {
     }
   }
 
+  const manage = async (t: GostTunnel, action: 'stop' | 'restart' | 'uninstall') => {
+    const labels = { stop: '停止', restart: '重启', uninstall: '卸载' }
+    if (!window.confirm('确认' + labels[action] + '隧道“' + t.name + '”在 A、B 两端的 GOST 服务吗？卸载只清理本隧道专属文件和服务，不会删除防火墙规则。')) return
+    try {
+      await manageTunnel.mutateAsync({ id: t.id, action })
+      toast({ title: 'GOST ' + labels[action] + '任务已排队' })
+    } catch (err: any) {
+      toast({ title: '操作提交失败', description: err.response?.data?.detail || '请检查隧道状态和两端 SSH 连通性', variant: 'destructive' })
+    }
+  }
+
   const remove = async (t: GostTunnel) => {
     if (!window.confirm(`确定删除隧道配置“${t.name}”吗？`)) return
     try {
@@ -136,10 +148,13 @@ export default function GostTunnels() {
                   <div className="font-semibold">{t.name}</div>
                   <div className="text-xs text-muted-foreground mt-1">状态：{t.status} · {t.auth_secret_configured ? '认证密钥已设置' : '未设置认证密钥'}</div>
                 </div>
-                <div className="flex gap-2">
-                  <button onClick={() => deploy(t)} disabled={!t.auth_secret_configured || ['queued', 'deploying'].includes(t.status) || deployTunnel.isPending} className="btn-ghost text-xs">部署</button>
-                  <button onClick={() => startEdit(t)} disabled={t.status === 'deployed' || ['queued', 'deploying'].includes(t.status)} className="btn-ghost text-xs">编辑</button>
-                  <button onClick={() => remove(t)} className="btn-ghost text-xs text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
+                <div className="flex flex-wrap gap-2">
+                  {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => deploy(t)} disabled={!t.auth_secret_configured || deployTunnel.isPending} className="btn-ghost text-xs">部署</button>}
+                  {t.status === 'deployed' && <button onClick={() => manage(t, 'stop')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">停止</button>}
+                  {['deployed', 'stopped', 'error'].includes(t.status) && <button onClick={() => manage(t, 'restart')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">重启</button>}
+                  {['deployed', 'stopped', 'error'].includes(t.status) && <button onClick={() => manage(t, 'uninstall')} disabled={manageTunnel.isPending} className="btn-ghost text-xs text-red-400">卸载</button>}
+                  <button onClick={() => startEdit(t)} disabled={!['draft', 'error', 'uninstalled'].includes(t.status)} className="btn-ghost text-xs">编辑</button>
+                  <button onClick={() => remove(t)} disabled={!['draft', 'uninstalled'].includes(t.status)} className="btn-ghost text-xs text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
