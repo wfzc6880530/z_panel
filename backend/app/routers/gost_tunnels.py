@@ -1,7 +1,7 @@
-"""CRUD API for GOST tunnels whose A and B endpoints are both Jumphosts.
+"""API for configuring and operating reverse TCP GOST tunnels between Jumphosts.
 
-This first iteration stores and validates topology only. It does not SSH to
-either endpoint or deploy GOST; deployment is deliberately a separate phase.
+A is the GOST Server/listener; B is the GOST Client/initiator.
+Remote operations run asynchronously through the ARQ worker.
 """
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
