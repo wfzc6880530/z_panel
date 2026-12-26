@@ -18,6 +18,10 @@ class DualJumphostGostConfigTests(unittest.TestCase):
             tcp_transport="tls",
             tcp_listen_port=24001,
             tcp_forward_port=24002,
+            udp_enabled=True,
+            udp_forward_port=24003,
+            udp_probe_port=24004,
+            udp_target_port=443,
             target_host="127.0.0.1",
             target_port=443,
         )
@@ -50,6 +54,27 @@ class DualJumphostGostConfigTests(unittest.TestCase):
         self.assertEqual(node["connector"]["type"], "tunnel")
         self.assertEqual(node["dialer"]["type"], "tls")
         self.assertTrue(node["dialer"]["tls"]["secure"])
+
+    def test_udp_rudp_is_multiplexed_over_one_chain(self):
+        config = generate_b_client_config(
+            self.tunnel, "203.0.113.10", "/etc/zpanel-gost/a.ca.crt",
+            "0123456789abcdef",
+        )
+        udp = next(s for s in config["services"] if s["handler"]["type"] == "rudp")
+        self.assertEqual(udp["addr"], ":24003")
+        self.assertTrue(udp["listener"]["metadata"]["keepalive"])
+        self.assertEqual(udp["forwarder"]["nodes"][0]["addr"], "127.0.0.1:443")
+        self.assertEqual(len(config["chains"]), 1)
+        self.assertEqual(config["chains"][0]["name"], udp["listener"]["chain"])
+
+    def test_udp_only_still_uses_shared_tls_carrier(self):
+        self.tunnel.tcp_enabled = False
+        config = generate_b_client_config(
+            self.tunnel, "203.0.113.10", "/etc/zpanel-gost/a.ca.crt",
+            "0123456789abcdef",
+        )
+        self.assertEqual(len(config["services"]), 2)
+        self.assertTrue(all(s["handler"]["type"] == "rudp" for s in config["services"]))
 
     def test_wss_transport_is_used_on_both_ends(self):
         self.tunnel.tcp_transport = "wss"

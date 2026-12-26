@@ -418,6 +418,10 @@ class GostTunnelCreate(BaseModel):
     tcp_transport: str = Field(default="tls", pattern=r"^(tls|wss)$")
     tcp_listen_port: int = Field(..., ge=1, le=65535)
     tcp_forward_port: int = Field(..., ge=1, le=65535)
+    udp_enabled: bool = False
+    udp_forward_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_probe_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_target_port: Optional[int] = Field(default=None, ge=1, le=65535)
     target_host: str = Field(default="127.0.0.1", min_length=1, max_length=255)
     target_port: int = Field(..., ge=1, le=65535)
     auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
@@ -431,6 +435,10 @@ class GostTunnelUpdate(BaseModel):
     tcp_transport: Optional[str] = Field(default=None, pattern=r"^(tls|wss)$")
     tcp_listen_port: Optional[int] = Field(default=None, ge=1, le=65535)
     tcp_forward_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_enabled: Optional[bool] = None
+    udp_forward_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_probe_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    udp_target_port: Optional[int] = Field(default=None, ge=1, le=65535)
     target_host: Optional[str] = Field(default=None, min_length=1, max_length=255)
     target_port: Optional[int] = Field(default=None, ge=1, le=65535)
     auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
@@ -445,8 +453,14 @@ class GostTunnelResponse(BaseModel):
     tcp_transport: str
     tcp_listen_port: int
     tcp_forward_port: int
+    udp_enabled: bool
+    udp_forward_port: Optional[int] = None
+    udp_probe_port: Optional[int] = None
+    udp_target_port: Optional[int] = None
     target_host: str
     target_port: int
+    tcp_health_status: str = "unknown"
+    udp_health_status: str = "unknown"
     auth_secret_configured: bool = False
     status: str
     status_message: Optional[str] = None

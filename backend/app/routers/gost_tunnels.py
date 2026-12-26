@@ -34,17 +34,29 @@ async def _get_endpoints(db: AsyncSession, endpoint_a_id, endpoint_b_id):
     return endpoint_a, endpoint_b
 
 
-async def _check_ports(db: AsyncSession, a_id, listen_port, forward_port, exclude_id=None):
+async def _check_ports(
+    db: AsyncSession, a_id, listen_port, forward_port,
+    udp_enabled=False, udp_forward_port=None, udp_probe_port=None, exclude_id=None,
+):
     if listen_port == forward_port:
-        raise HTTPException(status_code=400, detail="A 端隧道监听端口与转发入口端口必须不同")
+        raise HTTPException(status_code=400, detail="A 端 TCP 隧道监听端口与 TCP 转发入口端口必须不同")
+    if udp_enabled:
+        if udp_forward_port is None or udp_probe_port is None:
+            raise HTTPException(status_code=400, detail="启用 UDP 时必须设置 UDP 入口端口和 UDP 探测端口")
+        if udp_forward_port == udp_probe_port:
+            raise HTTPException(status_code=400, detail="UDP 转发入口与探测端口必须不同")
     result = await db.execute(select(GostTunnel))
     for tunnel in result.scalars().all():
         if exclude_id and str(tunnel.id) == str(exclude_id):
             continue
         if str(tunnel.endpoint_a_jumphost_id) == str(a_id):
-            used = {tunnel.tcp_listen_port, tunnel.tcp_forward_port}
-            if listen_port in used or forward_port in used:
+            tcp_used = {tunnel.tcp_listen_port, tunnel.tcp_forward_port}
+            if listen_port in tcp_used or forward_port in tcp_used:
                 raise HTTPException(status_code=409, detail="A 端机器上的 GOST TCP 端口与现有隧道冲突")
+            if udp_enabled and tunnel.udp_enabled:
+                udp_used = {tunnel.udp_forward_port, tunnel.udp_probe_port}
+                if udp_forward_port in udp_used or udp_probe_port in udp_used:
+                    raise HTTPException(status_code=409, detail="A 端机器上的 GOST UDP 端口与现有隧道冲突")
 
 
 @router.get("", response_model=List[GostTunnelResponse])
@@ -65,7 +77,15 @@ async def create_gost_tunnel(
     await _get_endpoints(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id)
     if not body.auth_secret:
         raise HTTPException(status_code=400, detail="首次创建必须设置独立的 GOST 隧道认证密钥")
-    await _check_ports(db, body.endpoint_a_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
+    if not body.tcp_enabled and not body.udp_enabled:
+        raise HTTPException(status_code=400, detail="TCP 和 UDP 至少启用一种")
+    if body.udp_enabled and body.udp_target_port is None:
+        raise HTTPException(status_code=400, detail="启用 UDP 时必须填写 B 端 UDP 目标端口")
+    await _check_ports(
+        db, body.endpoint_a_jumphost_id, body.tcp_listen_port,
+        body.tcp_forward_port, body.udp_enabled, body.udp_forward_port,
+        body.udp_probe_port,
+    )
     values = body.model_dump(exclude={"auth_secret"})
     if body.auth_secret:
         values["auth_secret"] = encrypt(body.auth_secret)
@@ -93,9 +113,21 @@ async def update_gost_tunnel(
     a_id = updates.get("endpoint_a_jumphost_id", tunnel.endpoint_a_jumphost_id)
     b_id = updates.get("endpoint_b_jumphost_id", tunnel.endpoint_b_jumphost_id)
     await _get_endpoints(db, a_id, b_id)
+    tcp_enabled = updates.get("tcp_enabled", tunnel.tcp_enabled)
+    udp_enabled = updates.get("udp_enabled", tunnel.udp_enabled)
+    if not tcp_enabled and not udp_enabled:
+        raise HTTPException(status_code=400, detail="TCP 和 UDP 至少启用一种")
     listen_port = updates.get("tcp_listen_port", tunnel.tcp_listen_port)
     forward_port = updates.get("tcp_forward_port", tunnel.tcp_forward_port)
-    await _check_ports(db, a_id, listen_port, forward_port, exclude_id=tunnel.id)
+    udp_forward_port = updates.get("udp_forward_port", tunnel.udp_forward_port)
+    udp_probe_port = updates.get("udp_probe_port", tunnel.udp_probe_port)
+    udp_target_port = updates.get("udp_target_port", tunnel.udp_target_port)
+    if udp_enabled and udp_target_port is None:
+        raise HTTPException(status_code=400, detail="启用 UDP 时必须填写 B 端 UDP 目标端口")
+    await _check_ports(
+        db, a_id, listen_port, forward_port, udp_enabled,
+        udp_forward_port, udp_probe_port, exclude_id=tunnel.id,
+    )
 
     for field, value in updates.items():
         setattr(tunnel, field, value)
@@ -118,8 +150,13 @@ async def deploy_gost_tunnel(
     tunnel = result.scalar_one_or_none()
     if not tunnel:
         raise HTTPException(status_code=404, detail="GOST 隧道不存在")
-    if not tunnel.tcp_enabled:
-        raise HTTPException(status_code=400, detail="当前仅支持启用 TCP 隧道")
+    if not tunnel.tcp_enabled and not tunnel.udp_enabled:
+        raise HTTPException(status_code=400, detail="TCP 和 UDP 至少启用一种")
+    if tunnel.udp_enabled and (
+        tunnel.udp_forward_port is None or tunnel.udp_probe_port is None
+        or tunnel.udp_target_port is None
+    ):
+        raise HTTPException(status_code=400, detail="UDP 配置不完整，请填写入口、探测和目标端口")
     if not tunnel.auth_secret:
         raise HTTPException(status_code=400, detail="请先配置 GOST 隧道认证密钥")
     if tunnel.status not in ("draft", "error", "uninstalled"):

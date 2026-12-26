@@ -324,8 +324,15 @@ class GostTunnel(Base):
     tcp_transport = Column(String(20), nullable=False, default="tls", server_default="tls")
     tcp_listen_port = Column(Integer, nullable=False)
     tcp_forward_port = Column(Integer, nullable=False)
+    # UDP is multiplexed over the same authenticated TLS/WSS GOST tunnel.
+    udp_enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    udp_forward_port = Column(Integer, nullable=True)
+    udp_probe_port = Column(Integer, nullable=True)
+    udp_target_port = Column(Integer, nullable=True)
     target_host = Column(String(255), nullable=False, default="127.0.0.1", server_default="127.0.0.1")
     target_port = Column(Integer, nullable=False)
+    tcp_health_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
+    udp_health_status = Column(String(20), nullable=False, default="unknown", server_default="unknown")
     auth_secret = Column(Text, nullable=True)  # Fernet-encrypted; never returned by API
     status = Column(String(20), nullable=False, default="draft", server_default="draft")
     status_message = Column(Text, nullable=True)
