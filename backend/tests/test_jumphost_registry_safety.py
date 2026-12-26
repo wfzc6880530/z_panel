@@ -97,10 +97,10 @@ class JumphostRegistrySafetyTests(unittest.IsolatedAsyncioTestCase):
             last_health_check=None,
         )
         key = SimpleNamespace(private_key_path="/tmp/test-key")
-        first_db = FakeSession(host)
-        second_db = FakeSession(key)
-        third_db = FakeSession(host)
-        sessions = iter([first_db, second_db, third_db])
+        lookup_db = FakeSession()
+        lookup_db.execute = AsyncMock(side_effect=[FakeResult(host), FakeResult(key)])
+        update_db = FakeSession(host)
+        sessions = iter([lookup_db, update_db])
         conn = SimpleNamespace(close=Mock(), wait_closed=AsyncMock())
 
         with (
@@ -117,7 +117,7 @@ class JumphostRegistrySafetyTests(unittest.IsolatedAsyncioTestCase):
         run_command.assert_not_awaited()
         write_file.assert_not_awaited()
         self.assertEqual(host.status, "online")
-        third_db.commit.assert_awaited_once()
+        update_db.commit.assert_awaited_once()
 
     async def test_legacy_jumphost_deployment_helpers_are_noops(self):
         with (
