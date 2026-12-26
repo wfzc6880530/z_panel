@@ -9,6 +9,7 @@ from app.services.config_pusher import push_config_to_server
 from app.services.jumphost_provisioner import provision_jumphost
 from app.services.jumphost_config_pusher import push_config_to_jumphost
 from app.services.health import run_health_checks
+from app.services.dual_jumphost_gost_deployer import deploy_dual_jumphost_gost
 from app.services.gost_deployer import (
     deploy_server_tunnel, manage_server_tunnel, run_gost_health_checks,
 )
@@ -80,6 +81,11 @@ async def task_manage_server_tunnel(ctx, tunnel_id: str, action: str):
     await manage_server_tunnel(tunnel_id, action)
 
 
+async def task_deploy_dual_jumphost_gost(ctx, tunnel_id: str):
+    logger.info("Starting dual-Jumphost GOST deployment for tunnel %s", tunnel_id)
+    await deploy_dual_jumphost_gost(tunnel_id)
+
+
 async def task_health_checks(ctx):
     logger.info("Running scheduled server, jumphost, and GOST health checks")
     await run_health_checks()
@@ -106,7 +112,7 @@ class WorkerSettings:
         task_install_mtproxy_server, task_uninstall_mtproxy_server,
         task_install_mtproxy_jumphost, task_uninstall_mtproxy_jumphost,
         task_install_mtproxy_relay, task_uninstall_mtproxy_relay,
-        task_health_checks, task_deploy_server_tunnel, task_manage_server_tunnel,
+        task_health_checks, task_deploy_server_tunnel, task_manage_server_tunnel,\n        task_deploy_dual_jumphost_gost,
     ]
     cron_jobs = [
         cron(task_health_checks, second={0}, timeout=120),
