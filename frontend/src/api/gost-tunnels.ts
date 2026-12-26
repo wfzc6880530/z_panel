@@ -10,6 +10,12 @@ export interface GostTunnel {
   tcp_transport: 'tls' | 'wss'
   tcp_listen_port: number
   tcp_forward_port: number
+  udp_enabled: boolean
+  udp_forward_port: number | null
+  udp_probe_port: number | null
+  udp_target_port: number | null
+  tcp_health_status: string
+  udp_health_status: string
   target_host: string
   target_port: number
   auth_secret_configured: boolean
@@ -27,6 +33,10 @@ export interface GostTunnelPayload {
   tcp_transport: 'tls' | 'wss'
   tcp_listen_port: number
   tcp_forward_port: number
+  udp_enabled: boolean
+  udp_forward_port?: number | null
+  udp_probe_port?: number | null
+  udp_target_port?: number | null
   target_host: string
   target_port: number
   auth_secret?: string

@@ -12,6 +12,10 @@ const emptyForm = {
   tcp_transport: 'tls' as 'tls' | 'wss',
   tcp_listen_port: 24001,
   tcp_forward_port: 24002,
+  udp_enabled: false,
+  udp_forward_port: 24003,
+  udp_probe_port: 24004,
+  udp_target_port: 443,
   target_host: '127.0.0.1',
   target_port: 443,
   auth_secret: '',
@@ -42,6 +46,10 @@ export default function GostTunnels() {
       tcp_transport: t.tcp_transport,
       tcp_listen_port: t.tcp_listen_port,
       tcp_forward_port: t.tcp_forward_port,
+      udp_enabled: t.udp_enabled,
+      udp_forward_port: t.udp_forward_port || 24003,
+      udp_probe_port: t.udp_probe_port || 24004,
+      udp_target_port: t.udp_target_port || t.target_port,
       target_host: t.target_host,
       target_port: t.target_port,
       auth_secret: '',
@@ -58,8 +66,16 @@ export default function GostTunnels() {
       toast({ title: 'A 端和 B 端不能是同一台机器', variant: 'destructive' })
       return
     }
-    if (form.tcp_listen_port === form.tcp_forward_port) {
+    if (form.tcp_enabled && form.tcp_listen_port === form.tcp_forward_port) {
       toast({ title: 'A 端隧道监听端口与转发入口端口必须不同', variant: 'destructive' })
+      return
+    }
+    if (!form.tcp_enabled && !form.udp_enabled) {
+      toast({ title: 'TCP 和 UDP 至少启用一种', variant: 'destructive' })
+      return
+    }
+    if (form.udp_enabled && form.udp_forward_port === form.udp_probe_port) {
+      toast({ title: 'UDP 转发入口与探测端口必须不同', variant: 'destructive' })
       return
     }
     if (!editing && form.auth_secret.trim().length < 16) {
@@ -74,6 +90,10 @@ export default function GostTunnels() {
       tcp_transport: form.tcp_transport,
       tcp_listen_port: Number(form.tcp_listen_port),
       tcp_forward_port: Number(form.tcp_forward_port),
+      udp_enabled: form.udp_enabled,
+      udp_forward_port: form.udp_enabled ? Number(form.udp_forward_port) : null,
+      udp_probe_port: form.udp_enabled ? Number(form.udp_probe_port) : null,
+      udp_target_port: form.udp_enabled ? Number(form.udp_target_port) : null,
       target_host: form.target_host.trim(),
       target_port: Number(form.target_port),
     }
@@ -134,8 +154,8 @@ export default function GostTunnels() {
       </div>
 
       <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 text-sm space-y-1">
-        <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />当前版本：TCP 双端部署阶段</div>
-        <p className="text-muted-foreground">保存配置不会修改远端机器。只有点击“部署”才会通过 A、B 各自的 SSH Key 部署专属 GOST 服务；部署顺序：A 端 Server 先监听，B 端 Client 主动连接；A 端同时开放隧道端口和客户端入口，B 端填写本地目标。部署后会做一次 TCP 连接探测。云厂商安全组仍需单独放行：隧道端口建议仅允许 B 的公网 IP，入口端口按客户端来源限制。TCP 探测通过不等于 VLESS Reality 上层业务已验收。</p>
+        <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />TCP + UDP 双协议隧道</div>
+        <p className="text-muted-foreground">TCP 和 UDP 业务复用同一条经过认证的 TLS/WSS GOST Tunnel；TCP 使用 RTCP，UDP 使用 RUDP，并启用 UDP 会话保持。保存配置不会修改远端机器，只有点击“部署”才会通过 A、B 各自 SSH Key 部署。A 端隧道承载端口仅建议允许 B 的公网 IP；TCP/UDP 业务入口按客户端来源限制。UDP 探测会通过独立的 loopback echo 服务验证数据报往返。云厂商安全组仍需单独配置。</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
@@ -162,14 +182,17 @@ export default function GostTunnels() {
                   <div className="text-xs text-muted-foreground mb-1">A 端 · GOST Server / 监听端</div>
                   <div className="font-medium">{hostName(t.endpoint_a_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_a_jumphost_id)}</div>
-                  <div className="mt-2 text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
-                  <div className="text-xs">客户端入口：TCP {t.tcp_forward_port}</div>
+                  <div className="mt-2 text-xs">隧道承载：TCP {t.tcp_listen_port}（TLS/WSS）</div>
+                  {t.tcp_enabled && <div className="text-xs">TCP 客户端入口：{t.tcp_forward_port}</div>}
+                  {t.udp_enabled && <div className="text-xs">UDP 客户端入口：{t.udp_forward_port} · UDP 健康：{t.udp_health_status}</div>}
                 </div>
                 <div className="rounded-lg border border-border/60 p-3">
                   <div className="text-xs text-muted-foreground mb-1">B 端 · GOST Client / 发起端</div>
                   <div className="font-medium">{hostName(t.endpoint_b_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_b_jumphost_id)}</div>
-                  <div className="mt-2 text-xs">B 端本地目标：{t.target_host}:{t.target_port}</div>
+                  {t.tcp_enabled && <div className="mt-2 text-xs">TCP 目标：{t.target_host}:{t.target_port}</div>}
+                  {t.udp_enabled && <div className="text-xs">UDP 目标：{t.target_host}:{t.udp_target_port}</div>}
+                  <div className="text-xs">TCP 健康：{t.tcp_health_status}</div>
                 </div>
               </div>
               {t.status_message && <p className="text-xs text-muted-foreground">{t.status_message}</p>}
@@ -191,8 +214,9 @@ export default function GostTunnels() {
                 <option value="">选择 A 端机器…</option>
                 {onlineHosts.map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.tcp_enabled} onChange={e => setForm({ ...form, tcp_enabled: e.target.checked })} />启用 TCP 转发</label>
               <div>
-                <label className="block text-xs text-muted-foreground mb-1">隧道传输方式</label>
+                <label className="block text-xs text-muted-foreground mb-1">隧道承载方式（TCP TLS/WSS；UDP 业务也复用此通道）</label>
                 <select className="input-glass" value={form.tcp_transport} onChange={e => setForm({ ...form, tcp_transport: e.target.value as 'tls' | 'wss' })}>
                   <option value="tls">TLS</option>
                   <option value="wss">WSS（WebSocket over TLS）</option>
@@ -211,8 +235,19 @@ export default function GostTunnels() {
                 {onlineHosts.filter(h => h.id !== form.endpoint_a_jumphost_id).map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标地址</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
-                <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端目标地址（TCP/UDP 共用）</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端 TCP 目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
+              </div>
+              <div className="rounded-lg border border-amber-500/20 p-3 space-y-2">
+                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={form.udp_enabled} onChange={e => setForm({ ...form, udp_enabled: e.target.checked })} />启用 UDP 转发（RUDP）</label>
+                {form.udp_enabled && <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><label className="block text-xs text-muted-foreground mb-1">A 端 UDP 客户端入口</label><input type="number" min="1" max="65535" className="input-glass" value={form.udp_forward_port} onChange={e => setForm({ ...form, udp_forward_port: +e.target.value })} /></div>
+                    <div><label className="block text-xs text-muted-foreground mb-1">B 端 UDP 目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.udp_target_port} onChange={e => setForm({ ...form, udp_target_port: +e.target.value })} /></div>
+                  </div>
+                  <div><label className="block text-xs text-muted-foreground mb-1">UDP 探测端口（A 端 loopback，仅内部使用）</label><input type="number" min="1" max="65535" className="input-glass" value={form.udp_probe_port} onChange={e => setForm({ ...form, udp_probe_port: +e.target.value })} /></div>
+                  <p className="text-[11px] text-muted-foreground">UDP 数据报经 RUDP 封装后复用 TLS/WSS TCP 通道；这不是原生 UDP/QUIC 传输。</p>
+                </>}
               </div>
             </div>
             <div>
