@@ -196,15 +196,21 @@ async def deploy_dual_jumphost_gost(tunnel_id: str) -> None:
             tunnel, a_host.ip, paths["ca"], secret
         )
 
-        # A must accept both the encrypted tunnel and the reverse TCP entry.
+        # Restrict the tunnel listener to B's public address; the client-facing
+        # reverse entry remains open on A for intended consumers.
+        restricted_tunnel_rule = (
+            'if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then '
+            f"ufw allow from {b_host.ip} to any port {int(tunnel.tcp_listen_port)} proto tcp; fi"
+        )
+        await _run_checked(
+            a_host.ip, a_host.ssh_port, a_host.ssh_user, a_key_path,
+            a_host.host_key, restricted_tunnel_rule, timeout=20,
+        )
         await _deploy_endpoint(
             host=a_host.ip, port=a_host.ssh_port, username=a_host.ssh_user,
             key_path=a_key_path, host_key=a_host.host_key,
             tunnel_id=str(tunnel.id), config=a_config,
-            open_ports=[
-                (int(tunnel.tcp_listen_port), "tcp"),
-                (int(tunnel.tcp_forward_port), "tcp"),
-            ],
+            open_ports=[(int(tunnel.tcp_forward_port), "tcp")],
             extra_files={
                 paths["cert"]: (cert_pem, "0644"),
                 paths["key"]: (key_pem, "0600"),
