@@ -307,7 +307,7 @@ export default function Jumphosts() {
             <div className="flex justify-between mt-6">
               <div className="flex gap-3">
                 <button onClick={() => setDeleteId(null)} className="btn-ghost" disabled={deleteJumphost.isPending}>Cancel</button>
-                <button onClick={() => handleDelete(false)} disabled={deleteJumphost.isPending} className="px-4 py-2 text-sm rounded-lg font-semibold bg-red-600 hover:bg-red-500 text-white hover:shadow-[0_0_16px_-4px_rgba(239,68,68,0.35)] transition-all duration-200 disabled:opacity-50">
+                <button onClick={() => handleDelete()} disabled={deleteJumphost.isPending} className="px-4 py-2 text-sm rounded-lg font-semibold bg-red-600 hover:bg-red-500 text-white hover:shadow-[0_0_16px_-4px_rgba(239,68,68,0.35)] transition-all duration-200 disabled:opacity-50">
                   {deleteJumphost.isPending ? 'Deleting...' : 'Delete'}
                 </button>
               </div>
