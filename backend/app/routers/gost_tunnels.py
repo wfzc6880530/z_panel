@@ -31,17 +31,15 @@ async def _get_endpoints(db: AsyncSession, endpoint_a_id, endpoint_b_id):
     return endpoint_a, endpoint_b
 
 
-async def _check_ports(db: AsyncSession, a_id, listen_port, forward_port, exclude_id=None):
+async def _check_ports(db: AsyncSession, a_id, b_id, listen_port, forward_port, exclude_id=None):
     result = await db.execute(select(GostTunnel))
     for tunnel in result.scalars().all():
         if exclude_id and str(tunnel.id) == str(exclude_id):
             continue
-        if str(tunnel.endpoint_a_jumphost_id) != str(a_id):
-            continue
-        if listen_port in (tunnel.tcp_listen_port, tunnel.tcp_forward_port):
-            raise HTTPException(status_code=409, detail=f"A 端机器上的 TCP 端口 {listen_port} 已被占用")
-        if forward_port in (tunnel.tcp_listen_port, tunnel.tcp_forward_port):
-            raise HTTPException(status_code=409, detail=f"A 端机器上的 TCP 端口 {forward_port} 已被占用")
+        if str(tunnel.endpoint_a_jumphost_id) == str(a_id) and forward_port == tunnel.tcp_forward_port:
+            raise HTTPException(status_code=409, detail=f"A 端机器上的 TCP 客户端入口端口 {forward_port} 已被占用")
+        if str(tunnel.endpoint_b_jumphost_id) == str(b_id) and listen_port == tunnel.tcp_listen_port:
+            raise HTTPException(status_code=409, detail=f"B 端机器上的 TCP 隧道监听端口 {listen_port} 已被占用")
 
 
 @router.get("", response_model=List[GostTunnelResponse])
@@ -60,9 +58,7 @@ async def create_gost_tunnel(
     _: AdminUser = Depends(get_current_user),
 ):
     await _get_endpoints(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id)
-    if body.tcp_listen_port == body.tcp_forward_port:
-        raise HTTPException(status_code=400, detail="A 端隧道监听端口与客户端转发入口端口必须不同")
-    await _check_ports(db, body.endpoint_a_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
+    await _check_ports(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
     values = body.model_dump(exclude={"auth_secret"})
     if body.auth_secret:
         values["auth_secret"] = encrypt(body.auth_secret)
@@ -92,9 +88,7 @@ async def update_gost_tunnel(
     await _get_endpoints(db, a_id, b_id)
     listen_port = updates.get("tcp_listen_port", tunnel.tcp_listen_port)
     forward_port = updates.get("tcp_forward_port", tunnel.tcp_forward_port)
-    if listen_port == forward_port:
-        raise HTTPException(status_code=400, detail="A 端隧道监听端口与客户端转发入口端口必须不同")
-    await _check_ports(db, a_id, listen_port, forward_port, exclude_id=tunnel.id)
+    await _check_ports(db, a_id, b_id, listen_port, forward_port, exclude_id=tunnel.id)
 
     for field, value in updates.items():
         setattr(tunnel, field, value)
