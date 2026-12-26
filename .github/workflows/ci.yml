@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/nat-protocol-management
+      - feature/gost-dual-endpoint-management
   pull_request:
     branches:
       - main
@@ -38,7 +39,7 @@ jobs:
       - name: Validate Alembic migration graph
         run: alembic heads
       - name: Run GOST unit tests
-        run: PYTHONPATH=. pytest -q tests/test_dns_preflight.py tests/test_gost_config.py tests/test_gost_deployer.py tests/test_server_tunnels_api.py
+        run: PYTHONPATH=. pytest -q tests/test_dns_preflight.py tests/test_gost_config.py tests/test_gost_deployer.py tests/test_server_tunnels_api.py tests/test_dual_jumphost_gost_api.py tests/test_dual_jumphost_gost_config.py
 
   frontend:
     runs-on: ubuntu-latest
