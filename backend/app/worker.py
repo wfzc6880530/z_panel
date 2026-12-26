@@ -112,7 +112,8 @@ class WorkerSettings:
         task_install_mtproxy_server, task_uninstall_mtproxy_server,
         task_install_mtproxy_jumphost, task_uninstall_mtproxy_jumphost,
         task_install_mtproxy_relay, task_uninstall_mtproxy_relay,
-        task_health_checks, task_deploy_server_tunnel, task_manage_server_tunnel,\n        task_deploy_dual_jumphost_gost,
+        task_health_checks, task_deploy_server_tunnel, task_manage_server_tunnel,
+        task_deploy_dual_jumphost_gost,
     ]
     cron_jobs = [
         cron(task_health_checks, second={0}, timeout=120),
