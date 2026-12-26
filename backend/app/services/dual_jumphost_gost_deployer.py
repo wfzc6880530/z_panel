@@ -254,3 +254,64 @@ async def deploy_dual_jumphost_gost(tunnel_id: str) -> None:
                 except Exception:
                     logger.exception("GOST rollback failed on %s", host.ip)
         await _set_status(tunnel_id, "error", f"部署失败：{str(exc)[:850]}")
+
+
+async def manage_dual_jumphost_gost(tunnel_id: str, action: str) -> None:
+    """Manage only the two systemd units and files owned by this tunnel."""
+    if action not in ("stop", "restart", "uninstall"):
+        raise ValueError(f"Unsupported GOST action: {action}")
+    try:
+        async with AsyncSessionLocal() as db:
+            result = await db.execute(
+                select(GostTunnel).where(GostTunnel.id == tunnel_id)
+            )
+            row = result.scalar_one_or_none()
+            if not row:
+                logger.warning("Dual-Jumphost GOST tunnel %s no longer exists", tunnel_id)
+                return
+            a_host, a_key_path = await _load_endpoint(
+                db, row.endpoint_a_jumphost_id, "A"
+            )
+            b_host, b_key_path = await _load_endpoint(
+                db, row.endpoint_b_jumphost_id, "B"
+            )
+            tunnel_name = row.name
+            row.status = {
+                "stop": "stopping",
+                "restart": "restarting",
+                "uninstall": "uninstalling",
+            }[action]
+            row.status_message = f"正在执行 GOST {action}…"
+            await db.commit()
+
+        paths = gost_remote_paths(tunnel_id)
+        endpoints = [
+            (a_host, a_key_path),
+            (b_host, b_key_path),
+        ]
+        if action == "stop":
+            endpoints.reverse()  # Stop B's client before A's listener.
+        elif action == "uninstall":
+            endpoints.reverse()  # Remove B's client before A's server.
+        # Restart in dependency order: A listener first, then B reconnects.
+        for host, key_path in endpoints:
+            command = _lifecycle_command(
+                action, paths, udp_enabled=False, include_echo=False
+            )
+            await _run_checked(
+                host.ip, host.ssh_port, host.ssh_user, key_path,
+                host.host_key, command, timeout=45,
+            )
+        final_status = {
+            "stop": "stopped",
+            "restart": "deployed",
+            "uninstall": "uninstalled",
+        }[action]
+        await _set_status(
+            tunnel_id, final_status,
+            f"GOST {action} 已在 A/B 两端完成；防火墙规则保留，未触碰 sing-box。",
+        )
+        logger.info("Dual-Jumphost GOST %s completed for %s", action, tunnel_name)
+    except Exception as exc:
+        logger.exception("Dual-Jumphost GOST %s failed for %s", action, tunnel_id)
+        await _set_status(tunnel_id, "error", f"GOST {action} 失败：{str(exc)[:850]}")
