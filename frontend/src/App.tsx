@@ -10,6 +10,7 @@ import Profiles from './pages/Profiles'
 import Routing from './pages/Routing'
 import Settings from './pages/Settings'
 import ChainEditor from './pages/ChainEditor'
+import GostTunnels from './pages/GostTunnels'
 import { Toaster } from './components/Toaster'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -27,6 +28,7 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="servers" element={<Servers />} />
           <Route path="jumphosts" element={<Jumphosts />} />
+          <Route path="gost-tunnels" element={<GostTunnels />} />
           <Route path="users" element={<Users />} />
           <Route path="profiles/:userId" element={<Profiles />} />
           <Route path="routing/:userId" element={<Routing />} />
