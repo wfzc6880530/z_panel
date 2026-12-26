@@ -39,15 +39,20 @@ def upgrade() -> None:
     )
     op.create_index("ix_gost_tunnels_endpoint_a", "gost_tunnels", ["endpoint_a_jumphost_id"])
     op.create_index("ix_gost_tunnels_endpoint_b", "gost_tunnels", ["endpoint_b_jumphost_id"])
+    op.create_index("uq_gost_tunnels_a_listen_port", "gost_tunnels",
+                    ["endpoint_a_jumphost_id", "tcp_listen_port"], unique=True)
     op.create_index("uq_gost_tunnels_a_forward_port", "gost_tunnels",
                     ["endpoint_a_jumphost_id", "tcp_forward_port"], unique=True)
-    op.create_index("uq_gost_tunnels_b_listen_port", "gost_tunnels",
-                    ["endpoint_b_jumphost_id", "tcp_listen_port"], unique=True)
+    op.create_check_constraint(
+        "ck_gost_tunnels_distinct_a_ports", "gost_tunnels",
+        "tcp_listen_port <> tcp_forward_port",
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("uq_gost_tunnels_b_listen_port", table_name="gost_tunnels")
+    op.drop_constraint("ck_gost_tunnels_distinct_a_ports", "gost_tunnels", type_="check")
     op.drop_index("uq_gost_tunnels_a_forward_port", table_name="gost_tunnels")
+    op.drop_index("uq_gost_tunnels_a_listen_port", table_name="gost_tunnels")
     op.drop_index("ix_gost_tunnels_endpoint_b", table_name="gost_tunnels")
     op.drop_index("ix_gost_tunnels_endpoint_a", table_name="gost_tunnels")
     op.drop_table("gost_tunnels")
