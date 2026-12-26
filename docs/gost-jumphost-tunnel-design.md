@@ -7,17 +7,17 @@
 
 ## 新版双端模型（当前分支）
 
-- **A 端：GOST Server / 监听端**，从 Jumphosts 选择。A 端负责监听 GOST 隧道连接，并提供客户端转发入口。
-- **B 端：GOST Client / 发起端**，也从 Jumphosts 选择。B 端主动连接 A 端，减少 B 端需要开放入站端口的要求。
+- **A 端：GOST Client / 发起端**，从 Jumphosts 选择。A 端主动连接 B 端，并提供本机客户端转发入口。
+- **B 端：GOST Server / 监听端**，也从 Jumphosts 选择。B 端监听 GOST 隧道连接，并将流量转发到 B 端配置的本地目标服务。
 - A、B 必须是两条不同的 Jumphost 记录；两端各自的 SSH 地址、SSH 端口、SSH 用户、SSH Key 和主机指纹都从各自 Jumphost 记录读取，不能共用 A 端的 SSH 凭据去操作 B 端。
 - **GOST 认证密钥**独立于 SSH Key，数据库中使用 Fernet 加密，API 只返回是否已配置，不返回明文。
-- TCP 隧道监听端口和客户端转发入口端口都属于 A 端，但必须不同；B 端另行配置本地目标地址和端口。
+- TCP 客户端转发入口端口属于 A 端；TCP 隧道监听端口属于 B 端；B 端另行配置本地目标地址和端口。
 - 配置保存只更新数据库，不登录远端机器、不安装 GOST、不改防火墙、不重启 sing-box。
 
 ### 下一阶段部署职责
 
-1. 通过 A 端自己的 SSH Key 在 A 端部署 GOST Server，配置 TLS/WSS 监听。
-2. 通过 B 端自己的 SSH Key 在 B 端部署 GOST Client，主动连接 A 端监听端口。
+1. 通过 B 端自己的 SSH Key 在 B 端部署 GOST Server，配置 TLS/WSS 监听。
+2. 通过 A 端自己的 SSH Key 在 A 端部署 GOST Client，主动连接 B 端监听端口。
 3. 在 A 端建立客户端转发入口，并将流量经隧道转发到 B 端配置的本地目标服务。
 4. A、B 两端分别执行配置校验、systemd 状态检查和 TCP 端到端探测。
 5. 只有端到端探测通过，才能显示为健康；不能把“进程 active”误认为隧道可用。
