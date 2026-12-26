@@ -17,8 +17,6 @@ from app.services.gost_deployer import (
 )
 from app.services.telemt_installer import (
     install_mtproxy_on_server, uninstall_mtproxy_from_server,
-    install_mtproxy_on_jumphost, uninstall_mtproxy_from_jumphost,
-    install_mtproxy_relay, uninstall_mtproxy_relay,
 )
 logger = logging.getLogger(__name__)
 
@@ -54,23 +52,19 @@ async def task_uninstall_mtproxy_server(ctx, server_id: str):
 
 
 async def task_install_mtproxy_jumphost(ctx, jumphost_id: str, port: int = 443, tls_domain: str = "www.google.com"):
-    logger.info(f"Starting MTProxy install for jumphost {jumphost_id}")
-    await install_mtproxy_on_jumphost(jumphost_id, port, tls_domain)
+    logger.warning("Ignored legacy MTProxy install task for Jumphost %s; remote changes are disabled.", jumphost_id)
 
 
 async def task_uninstall_mtproxy_jumphost(ctx, jumphost_id: str):
-    logger.info(f"Starting MTProxy uninstall for jumphost {jumphost_id}")
-    await uninstall_mtproxy_from_jumphost(jumphost_id)
+    logger.warning("Ignored legacy MTProxy uninstall task for Jumphost %s; remote changes are disabled.", jumphost_id)
 
 
 async def task_install_mtproxy_relay(ctx, jumphost_id: str, server_id: str, port: int = 443, tls_domain: str = "www.google.com"):
-    logger.info(f"Setting up MTProxy relay on jumphost {jumphost_id} → server {server_id}")
-    await install_mtproxy_relay(jumphost_id, server_id, port, tls_domain)
+    logger.warning("Ignored legacy MTProxy relay setup task for Jumphost %s; remote changes are disabled.", jumphost_id)
 
 
 async def task_uninstall_mtproxy_relay(ctx, jumphost_id: str):
-    logger.info(f"Removing MTProxy relay from jumphost {jumphost_id}")
-    await uninstall_mtproxy_relay(jumphost_id)
+    logger.warning("Ignored legacy MTProxy relay removal task for Jumphost %s; remote changes are disabled.", jumphost_id)
 
 
 async def task_deploy_server_tunnel(ctx, tunnel_id: str):
