@@ -1,7 +1,7 @@
 import { Outlet, Link, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useTheme } from '@/hooks/useTheme'
-import { LayoutDashboard, Server, Users, Settings, Sun, Moon, LogOut, Network, Workflow } from 'lucide-react'
+import { LayoutDashboard, Server, Users, Settings, Sun, Moon, LogOut, Network, Workflow, ArrowLeftRight } from 'lucide-react'
 
 const navGroups = [
   {
@@ -9,6 +9,7 @@ const navGroups = [
       { path: '/', label: 'Dashboard', icon: LayoutDashboard },
       { path: '/servers', label: 'Servers', icon: Server },
       { path: '/jumphosts', label: 'Jumphosts', icon: Network },
+      { path: '/gost-tunnels', label: 'GOST Tunnels', icon: ArrowLeftRight },
       { path: '/users', label: 'Users', icon: Users },
     ],
   },
