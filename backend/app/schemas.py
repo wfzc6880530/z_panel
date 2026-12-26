@@ -408,6 +408,55 @@ class ServerJumphostTunnelResponse(BaseModel):
         from_attributes = True
 
 
+
+# Dual-Jumphost GOST tunnels
+class GostTunnelCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    endpoint_a_jumphost_id: uuid.UUID
+    endpoint_b_jumphost_id: uuid.UUID
+    tcp_enabled: bool = True
+    tcp_transport: str = Field(default="tls", pattern=r"^(tls|wss)$")
+    tcp_listen_port: int = Field(..., ge=1, le=65535)
+    tcp_forward_port: int = Field(..., ge=1, le=65535)
+    target_host: str = Field(default="127.0.0.1", min_length=1, max_length=255)
+    target_port: int = Field(..., ge=1, le=65535)
+    auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
+
+
+class GostTunnelUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    endpoint_a_jumphost_id: Optional[uuid.UUID] = None
+    endpoint_b_jumphost_id: Optional[uuid.UUID] = None
+    tcp_enabled: Optional[bool] = None
+    tcp_transport: Optional[str] = Field(default=None, pattern=r"^(tls|wss)$")
+    tcp_listen_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    tcp_forward_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    target_host: Optional[str] = Field(default=None, min_length=1, max_length=255)
+    target_port: Optional[int] = Field(default=None, ge=1, le=65535)
+    auth_secret: Optional[str] = Field(default=None, min_length=16, max_length=255)
+
+
+class GostTunnelResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    endpoint_a_jumphost_id: uuid.UUID
+    endpoint_b_jumphost_id: uuid.UUID
+    tcp_enabled: bool
+    tcp_transport: str
+    tcp_listen_port: int
+    tcp_forward_port: int
+    target_host: str
+    target_port: int
+    auth_secret_configured: bool = False
+    status: str
+    status_message: Optional[str] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
 # MTProxy install request
 class MtproxyInstallRequest(BaseModel):
     port: int = Field(default=443, ge=1, le=65535)
