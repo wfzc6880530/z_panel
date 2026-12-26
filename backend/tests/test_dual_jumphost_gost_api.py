@@ -67,7 +67,7 @@ class DualJumphostGostApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.status, "draft")
         db.commit.assert_awaited_once()
 
-    async def test_create_rejects_identical_listener_and_forward_ports(self):
+    async def test_create_allows_same_port_number_on_different_hosts(self):
         a_id, b_id = uuid4(), uuid4()
         body = GostTunnelCreate(
             name="invalid",
@@ -80,11 +80,11 @@ class DualJumphostGostApiTests(unittest.IsolatedAsyncioTestCase):
         db = FakeSession()
         with (
             patch.object(gost_tunnels, "_get_endpoints", new=AsyncMock(return_value=(object(), object()))),
-            self.assertRaises(HTTPException) as raised,
+            patch.object(gost_tunnels, "_check_ports", new=AsyncMock()),
         ):
-            await gost_tunnels.create_gost_tunnel(body, db, None)
-        self.assertEqual(raised.exception.status_code, 400)
-        db.commit.assert_not_awaited()
+            result = await gost_tunnels.create_gost_tunnel(body, db, None)
+        self.assertEqual(result.tcp_listen_port, result.tcp_forward_port)
+        db.commit.assert_awaited_once()
 
 
 if __name__ == "__main__":
