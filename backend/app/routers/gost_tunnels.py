@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List
+from arq.connections import create_pool
+
+from app.config import settings
 
 from app.database import get_db
 from app.deps import get_current_user
@@ -31,15 +34,17 @@ async def _get_endpoints(db: AsyncSession, endpoint_a_id, endpoint_b_id):
     return endpoint_a, endpoint_b
 
 
-async def _check_ports(db: AsyncSession, a_id, b_id, listen_port, forward_port, exclude_id=None):
+async def _check_ports(db: AsyncSession, a_id, listen_port, forward_port, exclude_id=None):
+    if listen_port == forward_port:
+        raise HTTPException(status_code=400, detail="A 端隧道监听端口与转发入口端口必须不同")
     result = await db.execute(select(GostTunnel))
     for tunnel in result.scalars().all():
         if exclude_id and str(tunnel.id) == str(exclude_id):
             continue
-        if str(tunnel.endpoint_a_jumphost_id) == str(a_id) and forward_port == tunnel.tcp_forward_port:
-            raise HTTPException(status_code=409, detail=f"A 端机器上的 TCP 客户端入口端口 {forward_port} 已被占用")
-        if str(tunnel.endpoint_b_jumphost_id) == str(b_id) and listen_port == tunnel.tcp_listen_port:
-            raise HTTPException(status_code=409, detail=f"B 端机器上的 TCP 隧道监听端口 {listen_port} 已被占用")
+        if str(tunnel.endpoint_a_jumphost_id) == str(a_id):
+            used = {tunnel.tcp_listen_port, tunnel.tcp_forward_port}
+            if listen_port in used or forward_port in used:
+                raise HTTPException(status_code=409, detail="A 端机器上的 GOST TCP 端口与现有隧道冲突")
 
 
 @router.get("", response_model=List[GostTunnelResponse])
@@ -60,7 +65,7 @@ async def create_gost_tunnel(
     await _get_endpoints(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id)
     if not body.auth_secret:
         raise HTTPException(status_code=400, detail="首次创建必须设置独立的 GOST 隧道认证密钥")
-    await _check_ports(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
+    await _check_ports(db, body.endpoint_a_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
     values = body.model_dump(exclude={"auth_secret"})
     if body.auth_secret:
         values["auth_secret"] = encrypt(body.auth_secret)
@@ -90,7 +95,7 @@ async def update_gost_tunnel(
     await _get_endpoints(db, a_id, b_id)
     listen_port = updates.get("tcp_listen_port", tunnel.tcp_listen_port)
     forward_port = updates.get("tcp_forward_port", tunnel.tcp_forward_port)
-    await _check_ports(db, a_id, b_id, listen_port, forward_port, exclude_id=tunnel.id)
+    await _check_ports(db, a_id, listen_port, forward_port, exclude_id=tunnel.id)
 
     for field, value in updates.items():
         setattr(tunnel, field, value)
@@ -101,6 +106,53 @@ async def update_gost_tunnel(
     await db.commit()
     await db.refresh(tunnel)
     return tunnel
+
+
+@router.post("/{tunnel_id}/deploy")
+async def deploy_gost_tunnel(
+    tunnel_id: str,
+    db: AsyncSession = Depends(get_db),
+    _: AdminUser = Depends(get_current_user),
+):
+    result = await db.execute(select(GostTunnel).where(GostTunnel.id == tunnel_id))
+    tunnel = result.scalar_one_or_none()
+    if not tunnel:
+        raise HTTPException(status_code=404, detail="GOST 隧道不存在")
+    if not tunnel.tcp_enabled:
+        raise HTTPException(status_code=400, detail="当前仅支持启用 TCP 隧道")
+    if not tunnel.auth_secret:
+        raise HTTPException(status_code=400, detail="请先配置 GOST 隧道认证密钥")
+    if tunnel.status in ("queued", "deploying"):
+        raise HTTPException(status_code=409, detail="该隧道部署任务正在执行")
+
+    a_host, b_host = await _get_endpoints(
+        db, tunnel.endpoint_a_jumphost_id, tunnel.endpoint_b_jumphost_id
+    )
+    for label, host in (("A", a_host), ("B", b_host)):
+        if host.status != "online":
+            raise HTTPException(status_code=409, detail=f"{label} 端跳板机状态不是 online，不能部署")
+        if not host.host_key:
+            raise HTTPException(status_code=409, detail=f"{label} 端尚未完成 SSH 主机指纹固定")
+        key_result = await db.execute(select(Jumphost.ssh_key_id).where(Jumphost.id == host.id))
+        if not key_result.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail=f"{label} 端未配置 SSH Key")
+
+    from app.worker import _parse_redis_url
+    pool = await create_pool(_parse_redis_url(settings.REDIS_URL))
+    try:
+        job = await pool.enqueue_job(
+            "task_deploy_dual_jumphost_gost",
+            str(tunnel.id),
+            _job_id=f"gost-dual-deploy-{tunnel.id}",
+        )
+    finally:
+        await pool.close()
+    if job is None:
+        raise HTTPException(status_code=409, detail="该隧道部署任务已在队列中")
+    tunnel.status = "queued"
+    tunnel.status_message = "部署任务已排队：先在 A 端启动 GOST Server，再由 B 端主动连接。"
+    await db.commit()
+    return {"message": "GOST 双端部署任务已排队", "status": "queued", "job_id": job.job_id}
 
 
 @router.delete("/{tunnel_id}")
