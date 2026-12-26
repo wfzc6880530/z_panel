@@ -1,8 +1,6 @@
 """Read-only preflight and end-to-end checks for dual-Jumphost GOST tunnels."""
 from __future__ import annotations
 
-import ipaddress
-import json
 import os
 import shlex
 from types import SimpleNamespace
@@ -46,7 +44,7 @@ def _host_capability_command(ports: list[tuple[str, int, str]]) -> str:
 def _b_target_command(target_host: str, tcp_port: int | None, udp_port: int | None, a_host: str, a_port: int) -> str:
     checks = [
         "import socket",
-        f"a = {target_host!r}",
+        f"a = {a_host!r}",
         f"a_port = {int(a_port)}",
         "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)",
         "s.connect((a, a_port))",
@@ -112,7 +110,7 @@ async def preflight_dual_jumphost_gost(tunnel_id: str) -> dict:
     checks = []
 
     for label, host, key_path in (("A", a_host, a_key), ("B", b_host, b_key)):
-        exists = os.path.isfile(key_path)
+        exists = os.path.isfile(key_path) and os.access(key_path, os.R_OK)
         checks.append({
             "name": f"{label} 端 SSH 私钥文件",
             "endpoint": label,

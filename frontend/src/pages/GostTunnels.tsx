@@ -193,7 +193,7 @@ export default function GostTunnels() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => preflight(t)} disabled={preflightTunnel.isPending} className="btn-ghost text-xs">部署前检查</button>}
-                  {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => deploy(t)} disabled={!t.auth_secret_configured || deployTunnel.isPending} className="btn-ghost text-xs">部署</button>}
+                  {['draft', 'error', 'uninstalled'].includes(t.status) && <button onClick={() => deploy(t)} disabled={!t.auth_secret_configured || deployTunnel.isPending || checkResults[t.id]?.mode !== 'preflight-read-only' || !checkResults[t.id]?.ok} className="btn-ghost text-xs">{checkResults[t.id]?.mode === 'preflight-read-only' && checkResults[t.id]?.ok ? '部署' : '先检查再部署'}</button>}
                   {t.status === 'deployed' && <button onClick={() => liveTest(t)} disabled={testTunnel.isPending} className="btn-ghost text-xs">真实测试</button>}
                   {t.status === 'deployed' && <button onClick={() => manage(t, 'stop')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">停止</button>}
                   {['deployed', 'stopped', 'error'].includes(t.status) && <button onClick={() => manage(t, 'restart')} disabled={manageTunnel.isPending} className="btn-ghost text-xs">重启</button>}
