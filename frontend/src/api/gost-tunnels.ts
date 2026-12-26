@@ -69,6 +69,17 @@ export function useDeployGostTunnel() {
   })
 }
 
+export function useManageGostTunnel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: 'stop' | 'restart' | 'uninstall' }) => {
+      const { data } = await api.post('/gost-tunnels/' + id + '/' + action)
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
 export function useDeleteGostTunnel() {
   const qc = useQueryClient()
   return useMutation({
