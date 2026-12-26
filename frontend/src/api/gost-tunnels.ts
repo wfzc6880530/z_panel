@@ -58,6 +58,17 @@ export function useSaveGostTunnel() {
   })
 }
 
+export function useDeployGostTunnel() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data } = await api.post('/gost-tunnels/' + id + '/deploy')
+      return data
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+  })
+}
+
 export function useDeleteGostTunnel() {
   const qc = useQueryClient()
   return useMutation({
