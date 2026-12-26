@@ -201,6 +201,7 @@ async def test_dual_jumphost_gost(tunnel_id: str) -> dict:
 
     try:
         checks_cmd = [
+            f"systemctl is-active {shlex.quote(paths['unit_name'])} >/dev/null",
             f"ss -H -lnt 'sport = :{int(tunnel.tcp_listen_port)}' | grep -q ."
         ]
         if tunnel.tcp_enabled:
@@ -212,9 +213,9 @@ async def test_dual_jumphost_gost(tunnel_id: str) -> dict:
             a_host.ip, a_host.ssh_port, a_host.ssh_user, a_key, a_host.host_key,
             " && ".join(checks_cmd), timeout=15,
         )
-        checks.append({"name": "A 端 TCP/UDP 监听端口", "endpoint": "A", "status": "pass", "detail": "所有已启用协议的监听端口均存在"})
+        checks.append({"name": "A 端 GOST Server / TCP/UDP 监听端口", "endpoint": "A", "status": "pass", "detail": "A 端专属服务处于 active，所有已启用协议的监听端口均存在"})
     except Exception as exc:
-        checks.append({"name": "A 端 TCP/UDP 监听端口", "endpoint": "A", "status": "fail", "detail": str(exc)[:500]})
+        checks.append({"name": "A 端 GOST Server / TCP/UDP 监听端口", "endpoint": "A", "status": "fail", "detail": str(exc)[:500]})
 
     if tunnel.tcp_enabled:
         try:
@@ -224,10 +225,10 @@ async def test_dual_jumphost_gost(tunnel_id: str) -> dict:
                 timeout=10,
             )
             tcp_status = "ok"
-            checks.append({"name": "TCP 端到端连接", "endpoint": "A → B", "status": "pass", "detail": f"A:{tunnel.tcp_forward_port} TCP 连接成功；这是端口级探测，不会向业务服务发送应用数据。"})
+            checks.append({"name": "TCP 转发入口握手", "endpoint": "A → B", "status": "pass", "detail": f"A:{tunnel.tcp_forward_port} TCP 连接握手成功；未发送应用层数据，因此不等于目标应用协议响应验收。"})
         except Exception as exc:
             tcp_status = "failed"
-            checks.append({"name": "TCP 端到端连接", "endpoint": "A → B", "status": "fail", "detail": str(exc)[:500]})
+            checks.append({"name": "TCP 转发入口握手", "endpoint": "A → B", "status": "fail", "detail": str(exc)[:500]})
 
     if tunnel.udp_enabled:
         try:
