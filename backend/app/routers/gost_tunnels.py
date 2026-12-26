@@ -58,6 +58,8 @@ async def create_gost_tunnel(
     _: AdminUser = Depends(get_current_user),
 ):
     await _get_endpoints(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id)
+    if not body.auth_secret:
+        raise HTTPException(status_code=400, detail="首次创建必须设置独立的 GOST 隧道认证密钥")
     await _check_ports(db, body.endpoint_a_jumphost_id, body.endpoint_b_jumphost_id, body.tcp_listen_port, body.tcp_forward_port)
     values = body.model_dump(exclude={"auth_secret"})
     if body.auth_secret:
