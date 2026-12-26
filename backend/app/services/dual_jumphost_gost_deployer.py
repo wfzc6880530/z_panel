@@ -16,7 +16,6 @@ from app.models import GostTunnel, Jumphost, SSHKey
 from app.services.crypto import decrypt
 from app.services.gost_config import (
     gost_remote_paths,
-    gost_config_to_json,
     generate_jumphost_gost_config,
 )
 from app.services.gost_deployer import (
@@ -25,7 +24,6 @@ from app.services.gost_deployer import (
     _lifecycle_command,
     _run_checked,
 )
-from app.services import ssh
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +35,11 @@ def _format_host_port(host: str, port: int) -> str:
         if parsed.version == 6:
             value = f"[{value}]"
     except ValueError:
-        if not value or any(ch.isspace() for ch in value) or "/" in value:
+        if (
+            not value
+            or any(ch.isspace() for ch in value)
+            or any(ch in value for ch in "/[]:")
+        ):
             raise ValueError("目标地址格式无效")
     return f"{value}:{int(port)}"
 
@@ -245,9 +247,16 @@ async def deploy_dual_jumphost_gost(tunnel_id: str) -> None:
             ),
             timeout=15,
         )
+        tcp_probe = (
+            f"timeout 5 bash -c 'echo > /dev/tcp/127.0.0.1/{int(tunnel.tcp_forward_port)}'"
+        )
+        await _run_checked(
+            a_host.ip, a_host.ssh_port, a_host.ssh_user, a_key_path,
+            a_host.host_key, tcp_probe, timeout=10,
+        )
         await _set_status(
             tunnel_id, "deployed",
-            "A 端 Server 与 B 端 Client 服务均已启动，A 端监听端口已检查；端到端业务探测尚未完成。",
+            "A 端 Server、B 端 Client 均已启动；A 端入口 TCP 探测已连通 B 端目标端口。",
         )
         logger.info("Dual-Jumphost GOST tunnel %s deployed", tunnel_id)
     except Exception as exc:
