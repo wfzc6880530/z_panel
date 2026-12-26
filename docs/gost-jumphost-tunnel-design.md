@@ -1,5 +1,33 @@
 # Z Panel GOST 跳板机隧道设计
 
+> 当前新版分支：`feature/gost-dual-endpoint-management`
+> 新版采用 **A/B 两端均从 Jumphosts 选择** 的独立隧道模型。旧的 Server → Jumphost 单绑定实现保留为兼容代码，不再作为新版 GOST 管理入口。
+>
+> **当前完成范围：双端配置管理（阶段一）**。已增加独立 `gost_tunnels` 数据表、CRUD API 和 GOST Tunnels 页面。保存只写入面板数据库；尚未实现新版 A/B 双 Jumphost 的远端部署、systemd 生命周期、健康检查和订阅接入。不能将当前配置标记为已部署或生产可用。
+
+## 新版双端模型（当前分支）
+
+- **A 端：GOST Server / 监听端**，从 Jumphosts 选择。A 端负责监听 GOST 隧道连接，并提供客户端转发入口。
+- **B 端：GOST Client / 发起端**，也从 Jumphosts 选择。B 端主动连接 A 端，减少 B 端需要开放入站端口的要求。
+- A、B 必须是两条不同的 Jumphost 记录；两端各自的 SSH 地址、SSH 端口、SSH 用户、SSH Key 和主机指纹都从各自 Jumphost 记录读取，不能共用 A 端的 SSH 凭据去操作 B 端。
+- **GOST 认证密钥**独立于 SSH Key，数据库中使用 Fernet 加密，API 只返回是否已配置，不返回明文。
+- TCP 隧道监听端口和客户端转发入口端口都属于 A 端，但必须不同；B 端另行配置本地目标地址和端口。
+- 配置保存只更新数据库，不登录远端机器、不安装 GOST、不改防火墙、不重启 sing-box。
+
+### 下一阶段部署职责
+
+1. 通过 A 端自己的 SSH Key 在 A 端部署 GOST Server，配置 TLS/WSS 监听。
+2. 通过 B 端自己的 SSH Key 在 B 端部署 GOST Client，主动连接 A 端监听端口。
+3. 在 A 端建立客户端转发入口，并将流量经隧道转发到 B 端配置的本地目标服务。
+4. A、B 两端分别执行配置校验、systemd 状态检查和 TCP 端到端探测。
+5. 只有端到端探测通过，才能显示为健康；不能把“进程 active”误认为隧道可用。
+6. UDP/Hysteria2 需单独实现并实测，不能因为 TCP 可用就自动认为 UDP 也可用。
+7. 订阅接入另设开关，只有健康隧道才允许被订阅选用。
+
+---
+
+# Z Panel GOST 跳板机隧道设计
+
 > 状态：分阶段实现中。第一轮已加入独立传输端口、GOST v3 配置生成、双端部署 Worker；尚未在真实主机进行端到端验收。
 > 范围：只修改 GitHub 开发分支；不操作现有生产服务器、数据库或 Docker 环境。
 
