@@ -135,7 +135,7 @@ export default function GostTunnels() {
 
       <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 text-sm space-y-1">
         <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />当前版本：TCP 双端部署阶段</div>
-        <p className="text-muted-foreground">保存配置不会修改远端机器。只有点击“部署”才会通过 A、B 各自的 SSH Key 部署专属 GOST 服务；目前只验证服务状态和 A 端监听，端到端业务连通性仍需单独验收。</p>
+        <p className="text-muted-foreground">保存配置不会修改远端机器。只有点击“部署”才会通过 A、B 各自的 SSH Key 部署专属 GOST 服务；部署后还会从 A 端入口尝试连接 B 端目标端口；这只是 TCP 连通探测，不代表 VLESS Reality 上层业务已完成验收。</p>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
