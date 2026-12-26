@@ -1,18 +1,11 @@
 import { useState, Fragment } from 'react'
-import {
-  useJumphosts, useCreateJumphost, useUpdateJumphost, useDeleteJumphost,
-  useSyncJumphost, useReinstallJumphost, useJumphostLogs,
-  useInstallMtproxyJumphost, useUninstallMtproxyJumphost, useSetupRelayJumphost, type Jumphost,
-} from '@/api/jumphosts'
-import { useServers } from '@/api/servers'
+import { useJumphosts, useCreateJumphost, useUpdateJumphost, useDeleteJumphost, useJumphostLogs, type Jumphost } from '@/api/jumphosts'
 import { useSSHKeys } from '@/api/ssh-keys'
 import StatusBadge from '@/components/StatusBadge'
-import ConfirmDialog from '@/components/ConfirmDialog'
-import TlsDomainInput from '@/components/TlsDomainInput'
 import { formatRelativeTime } from '@/lib/utils'
 import { toast } from '@/components/Toaster'
 import { useMaskIPs } from '@/hooks/useMaskIPs'
-import { Eye, EyeOff, Plus, Shield, RefreshCw, X, AlertTriangle, Send, Copy, Check, ArrowRight } from 'lucide-react'
+import { Eye, EyeOff, Plus, RefreshCw, X, AlertTriangle } from 'lucide-react'
 
 export default function Jumphosts() {
   const { data: jumphosts, isLoading } = useJumphosts()
@@ -20,31 +13,17 @@ export default function Jumphosts() {
   const createJumphost = useCreateJumphost()
   const updateJumphost = useUpdateJumphost()
   const deleteJumphost = useDeleteJumphost()
-  const syncJumphost = useSyncJumphost()
-  const reinstallJumphost = useReinstallJumphost()
-  const installMtproxy = useInstallMtproxyJumphost()
-  const uninstallMtproxy = useUninstallMtproxyJumphost()
-  const setupRelay = useSetupRelayJumphost()
-  const { data: servers } = useServers()
 
   const { masked, toggle: toggleMask, mask } = useMaskIPs()
 
   const [showAdd, setShowAdd] = useState(false)
   const [editJh, setEditJh] = useState<Jumphost | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [reinstallId, setReinstallId] = useState<string | null>(null)
   const [logsId, setLogsId] = useState<string | null>(null)
   const [expandedError, setExpandedError] = useState<string | null>(null)
-  const [mtproxyId, setMtproxyId] = useState<string | null>(null)
-  const [mtproxyForm, setMtproxyForm] = useState({ port: 443, tls_domain: 'www.google.com' })
-  const [copiedLink, setCopiedLink] = useState<string | null>(null)
-  const [uninstallMtproxyId, setUninstallMtproxyId] = useState<string | null>(null)
-  const [relayId, setRelayId] = useState<string | null>(null)
-  const [relayForm, setRelayForm] = useState({ server_id: '', port: 443, tls_domain: 'www.google.com' })
 
   const [form, setForm] = useState({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root', ssh_key_id: '',
-    install_mtproxy: false, mtproxy_port: 443, mtproxy_tls_domain: 'www.google.com',
   })
   const [editForm, setEditForm] = useState({
     name: '', ip: '', ssh_port: 22, ssh_user: 'root', ssh_key_id: '',
@@ -52,7 +31,7 @@ export default function Jumphosts() {
 
   const { data: logsData, isLoading: logsLoading, refetch: refetchLogs } = useJumphostLogs(logsId)
 
-  const resetForm = () => setForm({ name: '', ip: '', ssh_port: 22, ssh_user: 'root', ssh_key_id: '', install_mtproxy: false, mtproxy_port: 443, mtproxy_tls_domain: 'www.google.com' })
+  const resetForm = () => setForm({ name: '', ip: '', ssh_port: 22, ssh_user: 'root', ssh_key_id: '' })
 
   const openEdit = (j: Jumphost) => {
     setEditJh(j)
@@ -94,67 +73,6 @@ export default function Jumphosts() {
       toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
     }
     setDeleteId(null)
-  }
-
-  const handleReinstall = async () => {
-    if (!reinstallId) return
-    try {
-      await reinstallJumphost.mutateAsync(reinstallId)
-      toast({ title: 'Reinstall started' })
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
-    }
-    setReinstallId(null)
-  }
-
-  const handleInstallMtproxy = async () => {
-    if (!mtproxyId) return
-    try {
-      await installMtproxy.mutateAsync({ id: mtproxyId, ...mtproxyForm })
-      toast({ title: 'MTProxy install queued', description: 'Telemt will be installed in the background' })
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
-    }
-    setMtproxyId(null)
-  }
-
-  const handleUninstallMtproxy = async () => {
-    if (!uninstallMtproxyId) return
-    try {
-      await uninstallMtproxy.mutateAsync(uninstallMtproxyId)
-      toast({ title: 'MTProxy uninstall queued' })
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
-    }
-    setUninstallMtproxyId(null)
-  }
-
-  const handleSetupRelay = async () => {
-    if (!relayId || !relayForm.server_id) return
-    try {
-      await setupRelay.mutateAsync({ id: relayId, ...relayForm })
-      toast({ title: 'Relay setup queued', description: 'TCP relay will be configured in the background' })
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.response?.data?.detail || 'Failed', variant: 'destructive' })
-    }
-    setRelayId(null)
-  }
-
-  const mtproxyServers = servers?.filter(s => s.mtproxy_enabled) || []
-
-  const copyLink = (link: string, id: string) => {
-    navigator.clipboard.writeText(link)
-    setCopiedLink(id)
-    setTimeout(() => setCopiedLink(null), 2000)
-  }
-
-  const handleSync = async (id: string) => {
-    try {
-      await syncJumphost.mutateAsync(id)
-      toast({ title: 'Config sync queued' })
-    } catch {
-      toast({ title: 'Error', description: 'Sync failed', variant: 'destructive' })
-    }
   }
 
   const logsJh = jumphosts?.find(j => j.id === logsId)
@@ -214,26 +132,6 @@ export default function Jumphosts() {
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">Registration only. No sing-box, Shadowsocks, MTProxy, firewall, or system service changes are made on the remote server.</p>
-              <div className="border-t border-border/40 pt-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={form.install_mtproxy} onChange={e => setForm({...form, install_mtproxy: e.target.checked})} className="rounded border-border" />
-                  <Send className="w-3.5 h-3.5 text-sky-400" />
-                  <span className="text-sm font-medium">Install MTProxy for Telegram</span>
-                </label>
-                {form.install_mtproxy && (
-                  <div className="grid grid-cols-2 gap-3 mt-2 ml-6">
-                    <div>
-                      <label className="block text-xs font-medium mb-1 text-muted-foreground">Port</label>
-                      <input type="number" value={form.mtproxy_port} onChange={e => setForm({...form, mtproxy_port: +e.target.value})} className="input-glass" />
-                    </div>
-                    <TlsDomainInput
-                      value={form.mtproxy_tls_domain}
-                      onChange={v => setForm({...form, mtproxy_tls_domain: v})}
-                      ip={form.ip || null}
-                    />
-                  </div>
-                )}
-              </div>
               <div className="flex justify-end gap-3 pt-3">
                 <button type="button" onClick={() => setShowAdd(false)} className="btn-ghost">Cancel</button>
                 <button type="submit" disabled={createJumphost.isPending} className="btn-primary">
@@ -319,53 +217,7 @@ export default function Jumphosts() {
                     </td>
                     <td className="font-mono text-xs">{mask(j.ip)}</td>
                     <td className="text-xs font-mono text-muted-foreground">{j.shadowsocks_port || '—'}</td>
-                    <td>
-                      {j.mtproxy_enabled ? (
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-sky-400" title={j.mtproxy_relay_server_id ? 'Relay to server' : 'Direct'}>
-                            {j.mtproxy_relay_server_id ? <ArrowRight className="w-3 h-3" /> : <Send className="w-3 h-3" />}
-                            :{j.mtproxy_port}
-                          </span>
-                          {j.mtproxy_relay_server_id && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-400 font-medium">relay</span>
-                          )}
-                          {j.mtproxy_link && (
-                            <button
-                              onClick={() => copyLink(j.mtproxy_link!, j.id)}
-                              className="p-1 rounded hover:bg-accent transition-colors"
-                              title="Copy tg:// link"
-                            >
-                              {copiedLink === j.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-muted-foreground" />}
-                            </button>
-                          )}
-                          <button
-                            onClick={() => setUninstallMtproxyId(j.id)}
-                            className="p-1 rounded hover:bg-red-500/10 transition-colors"
-                            title={j.mtproxy_relay_server_id ? 'Remove relay' : 'Uninstall MTProxy'}
-                          >
-                            <X className="w-3 h-3 text-red-400/60 hover:text-red-400" />
-                          </button>
-                        </div>
-                      ) : j.status === 'online' ? (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            onClick={() => { setMtproxyId(j.id); setMtproxyForm({ port: 443, tls_domain: 'www.google.com' }) }}
-                            className="text-xs px-2 py-0.5 rounded border border-sky-600/30 text-sky-400/70 hover:text-sky-400 hover:bg-sky-500/10 transition-all"
-                          >
-                            Install
-                          </button>
-                          <button
-                            onClick={() => { setRelayId(j.id); setRelayForm({ server_id: '', port: 443, tls_domain: 'www.google.com' }) }}
-                            className="text-xs px-2 py-0.5 rounded border border-violet-600/30 text-violet-400/70 hover:text-violet-400 hover:bg-violet-500/10 transition-all"
-                          >
-                            Relay
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td><StatusBadge status={j.status} message={j.status_message} /></td>
+                    <td><StatusBadge/ status={j.status} message={j.status_message} /></td>
                     <td className="text-muted-foreground text-xs">
                       {j.last_health_check ? formatRelativeTime(j.last_health_check) : '-'}
                     </td>
@@ -377,7 +229,7 @@ export default function Jumphosts() {
                   </tr>
                   {(j.status === 'error' || j.status === 'offline') && j.status_message && (
                     <tr className="!border-b-0">
-                      <td colSpan={7} className="!pt-0 !pb-2">
+                      <td colSpan={6} className="!pt-0 !pb-2">
                         <div className="rounded-md bg-red-500/5 border border-red-500/15 px-3 py-2 mt-1">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex-1 min-w-0">
@@ -437,130 +289,6 @@ export default function Jumphosts() {
           </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={!!reinstallId}
-        title="Reinstall Jumphost"
-        description="This will stop sing-box, clean up, generate new SS keys, and re-provision from scratch."
-        confirmText="Reinstall"
-        destructive={false}
-        loading={reinstallJumphost.isPending}
-        onConfirm={handleReinstall}
-        onCancel={() => setReinstallId(null)}
-      />
-
-      {/* MTProxy Install Modal */}
-      {mtproxyId && (
-        <div className="modal-overlay">
-          <div className="modal-backdrop" onClick={() => setMtproxyId(null)} />
-          <div className="modal-content max-w-md p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-lg bg-sky-500/10 flex items-center justify-center flex-none">
-                <Send className="w-4.5 h-4.5 text-sky-400" />
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold">Install MTProxy</h3>
-                <p className="text-xs text-muted-foreground">Telemt with fake-TLS masking (maximum security)</p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium mb-1 text-muted-foreground">Port</label>
-                <input type="number" value={mtproxyForm.port} onChange={e => setMtproxyForm({...mtproxyForm, port: +e.target.value})} className="input-glass" />
-                <p className="text-xs text-muted-foreground mt-0.5 opacity-60">443 recommended for censorship resistance</p>
-              </div>
-              <TlsDomainInput
-                value={mtproxyForm.tls_domain}
-                onChange={v => setMtproxyForm({...mtproxyForm, tls_domain: v})}
-                ip={jumphosts?.find(j => j.id === mtproxyId)?.ip || null}
-              />
-            </div>
-            <div className="flex justify-end gap-3 pt-4">
-              <button onClick={() => setMtproxyId(null)} className="btn-ghost">Cancel</button>
-              <button onClick={handleInstallMtproxy} disabled={installMtproxy.isPending} className="px-4 py-2 text-sm rounded-lg font-semibold bg-sky-600 hover:bg-sky-500 text-white transition-all disabled:opacity-50">
-                {installMtproxy.isPending ? 'Installing...' : 'Install'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Relay Setup Modal */}
-      {relayId && (
-        <div className="modal-overlay">
-          <div className="modal-backdrop" onClick={() => setRelayId(null)} />
-          <div className="modal-content max-w-md p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-9 h-9 rounded-lg bg-violet-500/10 flex items-center justify-center flex-none">
-                <ArrowRight className="w-4.5 h-4.5 text-violet-400" />
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold">Setup MTProxy Relay</h3>
-                <p className="text-xs text-muted-foreground">TCP relay to a server's telemt — transparent to DPI</p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium mb-1 text-muted-foreground">Relay to Server</label>
-                <select
-                  value={relayForm.server_id}
-                  onChange={e => setRelayForm({...relayForm, server_id: e.target.value})}
-                  className="input-glass"
-                  required
-                >
-                  <option value="">Select a server with MTProxy...</option>
-                  {mtproxyServers.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} — :{s.mtproxy_port} ({s.mtproxy_tls_domain})
-                    </option>
-                  ))}
-                </select>
-                {mtproxyServers.length === 0 && (
-                  <p className="text-xs text-amber-400/70 mt-1">No servers have MTProxy installed. Install on a server first.</p>
-                )}
-              </div>
-              <div>
-                <label className="block text-xs font-medium mb-1 text-muted-foreground">Relay Port (on jumphost)</label>
-                <input type="number" value={relayForm.port} onChange={e => setRelayForm({...relayForm, port: +e.target.value})} className="input-glass" />
-                <p className="text-xs text-muted-foreground mt-0.5 opacity-60">Port users will connect to on the whitelisted jumphost</p>
-              </div>
-              <TlsDomainInput
-                value={relayForm.tls_domain}
-                onChange={v => setRelayForm({...relayForm, tls_domain: v})}
-                ip={jumphosts?.find(j => j.id === relayId)?.ip || null}
-              />
-              <div className="rounded-lg bg-violet-500/5 border border-violet-500/15 px-3 py-2">
-                <p className="text-xs text-violet-300/80 leading-relaxed">
-                  Users connect to the <span className="font-semibold text-violet-300">jumphost IP</span> (whitelisted).
-                  Traffic is transparently forwarded to the server's telemt.
-                  DPI sees TLS to a whitelisted IP with a plausible domain.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-3 pt-4">
-              <button onClick={() => setRelayId(null)} className="btn-ghost">Cancel</button>
-              <button
-                onClick={handleSetupRelay}
-                disabled={setupRelay.isPending || !relayForm.server_id}
-                className="px-4 py-2 text-sm rounded-lg font-semibold bg-violet-600 hover:bg-violet-500 text-white transition-all disabled:opacity-50"
-              >
-                {setupRelay.isPending ? 'Setting up...' : 'Setup Relay'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <ConfirmDialog
-        open={!!uninstallMtproxyId}
-        title="Uninstall MTProxy"
-        description="This will stop and remove telemt from the jumphost. Existing tg:// links will stop working."
-        confirmText="Uninstall"
-        destructive
-        loading={uninstallMtproxy.isPending}
-        onConfirm={handleUninstallMtproxy}
-        onCancel={() => setUninstallMtproxyId(null)}
-      />
 
       {deleteId && (
         <div className="modal-overlay">
