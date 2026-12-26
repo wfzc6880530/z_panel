@@ -1,0 +1,198 @@
+import { useMemo, useState } from 'react'
+import { ArrowDownUp, Plus, Save, Trash2, ShieldCheck, Server, AlertTriangle } from 'lucide-react'
+import { useJumphosts } from '@/api/jumphosts'
+import { useGostTunnels, useSaveGostTunnel, useDeleteGostTunnel, type GostTunnel, type GostTunnelPayload } from '@/api/gost-tunnels'
+import { toast } from '@/components/Toaster'
+
+const emptyForm = {
+  name: '',
+  endpoint_a_jumphost_id: '',
+  endpoint_b_jumphost_id: '',
+  tcp_enabled: true,
+  tcp_transport: 'tls' as 'tls' | 'wss',
+  tcp_listen_port: 24001,
+  tcp_forward_port: 24002,
+  target_host: '127.0.0.1',
+  target_port: 443,
+  auth_secret: '',
+}
+
+export default function GostTunnels() {
+  const { data: hosts, isLoading: hostsLoading } = useJumphosts()
+  const { data: tunnels, isLoading } = useGostTunnels()
+  const saveTunnel = useSaveGostTunnel()
+  const deleteTunnel = useDeleteGostTunnel()
+  const [editing, setEditing] = useState<GostTunnel | null>(null)
+  const [form, setForm] = useState(emptyForm)
+  const onlineHosts = useMemo(() => hosts || [], [hosts])
+
+  const startCreate = () => {
+    setEditing(null)
+    setForm({ ...emptyForm })
+  }
+  const startEdit = (t: GostTunnel) => {
+    setEditing(t)
+    setForm({
+      name: t.name,
+      endpoint_a_jumphost_id: t.endpoint_a_jumphost_id,
+      endpoint_b_jumphost_id: t.endpoint_b_jumphost_id,
+      tcp_enabled: t.tcp_enabled,
+      tcp_transport: t.tcp_transport,
+      tcp_listen_port: t.tcp_listen_port,
+      tcp_forward_port: t.tcp_forward_port,
+      target_host: t.target_host,
+      target_port: t.target_port,
+      auth_secret: '',
+    })
+  }
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form.endpoint_a_jumphost_id || !form.endpoint_b_jumphost_id) {
+      toast({ title: '请选择 A、B 两端机器', variant: 'destructive' })
+      return
+    }
+    if (form.endpoint_a_jumphost_id === form.endpoint_b_jumphost_id) {
+      toast({ title: 'A 端和 B 端不能是同一台机器', variant: 'destructive' })
+      return
+    }
+    if (form.tcp_listen_port === form.tcp_forward_port) {
+      toast({ title: 'A 端监听端口和客户端入口端口必须不同', variant: 'destructive' })
+      return
+    }
+    if (!editing && form.auth_secret.trim().length < 16) {
+      toast({ title: '首次创建请设置至少 16 位 GOST 认证密钥', variant: 'destructive' })
+      return
+    }
+    const payload: GostTunnelPayload = {
+      name: form.name.trim(),
+      endpoint_a_jumphost_id: form.endpoint_a_jumphost_id,
+      endpoint_b_jumphost_id: form.endpoint_b_jumphost_id,
+      tcp_enabled: form.tcp_enabled,
+      tcp_transport: form.tcp_transport,
+      tcp_listen_port: Number(form.tcp_listen_port),
+      tcp_forward_port: Number(form.tcp_forward_port),
+      target_host: form.target_host.trim(),
+      target_port: Number(form.target_port),
+    }
+    if (form.auth_secret.trim()) payload.auth_secret = form.auth_secret.trim()
+    try {
+      await saveTunnel.mutateAsync({ ...payload, ...(editing ? { id: editing.id } : {}) })
+      toast({ title: 'GOST 双端配置已保存', description: '仅保存面板配置，不会登录或修改 A/B 端机器。' })
+      setEditing(null)
+      setForm({ ...emptyForm })
+    } catch (err: any) {
+      toast({ title: '保存失败', description: err.response?.data?.detail || '请检查配置和端口占用', variant: 'destructive' })
+    }
+  }
+
+  const remove = async (t: GostTunnel) => {
+    if (!window.confirm(`确定删除隧道配置“${t.name}”吗？`)) return
+    try {
+      await deleteTunnel.mutateAsync(t.id)
+      if (editing?.id === t.id) startCreate()
+      toast({ title: '配置已删除' })
+    } catch (err: any) {
+      toast({ title: '删除失败', description: err.response?.data?.detail || '只有未部署或已卸载的配置可以删除', variant: 'destructive' })
+    }
+  }
+
+  const hostName = (id: string) => hosts?.find(h => h.id === id)?.name || id
+  const hostAddress = (id: string) => hosts?.find(h => h.id === id)?.ip || ''
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">GOST 双端隧道</h1>
+          <p className="text-sm text-muted-foreground mt-1">A、B 两端都从 Jumphosts 选择；机器登记与隧道关系分开管理。</p>
+        </div>
+        <button onClick={startCreate} className="btn-primary flex items-center gap-2"><Plus className="w-4 h-4" />新建隧道</button>
+      </div>
+
+      <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-4 text-sm space-y-1">
+        <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="w-4 h-4 text-sky-400" />当前版本：双端配置管理阶段</div>
+        <p className="text-muted-foreground">保存只写入 Z Panel 数据库，不会在远端安装 GOST、开放防火墙端口或重启服务。双端部署和连通性验证需在下一阶段实现并验收后开放。</p>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+        <section className="xl:col-span-3 space-y-3">
+          <h2 className="font-semibold">已配置隧道</h2>
+          {isLoading ? <p className="text-sm text-muted-foreground">正在加载…</p> : tunnels?.length ? tunnels.map(t => (
+            <div key={t.id} className="glass rounded-xl p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold">{t.name}</div>
+                  <div className="text-xs text-muted-foreground mt-1">状态：{t.status} · {t.auth_secret_configured ? '认证密钥已设置' : '未设置认证密钥'}</div>
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => startEdit(t)} className="btn-ghost text-xs">编辑</button>
+                  <button onClick={() => remove(t)} className="btn-ghost text-xs text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                <div className="rounded-lg border border-border/60 p-3">
+                  <div className="text-xs text-muted-foreground mb-1">A 端 · GOST Server / 监听端</div>
+                  <div className="font-medium">{hostName(t.endpoint_a_jumphost_id)}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_a_jumphost_id)}</div>
+                  <div className="mt-2 text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
+                  <div className="text-xs">客户端入口：TCP {t.tcp_forward_port}</div>
+                </div>
+                <div className="rounded-lg border border-border/60 p-3">
+                  <div className="text-xs text-muted-foreground mb-1">B 端 · GOST Client / 发起端</div>
+                  <div className="font-medium">{hostName(t.endpoint_b_jumphost_id)}</div>
+                  <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_b_jumphost_id)}</div>
+                  <div className="mt-2 text-xs">本地目标：{t.target_host}:{t.target_port}</div>
+                </div>
+              </div>
+              {t.status_message && <p className="text-xs text-muted-foreground">{t.status_message}</p>}
+            </div>
+          )) : <div className="glass rounded-xl p-8 text-center text-sm text-muted-foreground">尚未创建 GOST 隧道配置</div>}
+        </section>
+
+        <section className="xl:col-span-2 glass rounded-xl p-5 h-fit">
+          <h2 className="font-semibold mb-4">{editing ? '编辑双端隧道' : '创建双端隧道'}</h2>
+          <form onSubmit={submit} className="space-y-3">
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">隧道名称</label>
+              <input className="input-glass" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="例如：东京 → 新加坡" />
+            </div>
+            <div className="rounded-lg border border-sky-500/20 p-3 space-y-2">
+              <div className="text-sm font-semibold flex items-center gap-2"><Server className="w-4 h-4" />A 端 · GOST Server（监听端）</div>
+              <label className="block text-xs text-muted-foreground">从 Jumphosts 选择 A 端机器</label>
+              <select className="input-glass" required value={form.endpoint_a_jumphost_id} onChange={e => setForm({ ...form, endpoint_a_jumphost_id: e.target.value })}>
+                <option value="">选择 A 端机器…</option>
+                {onlineHosts.map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div><label className="block text-xs text-muted-foreground mb-1">TCP 隧道监听端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_forward_port} onChange={e => setForm({ ...form, tcp_forward_port: +e.target.value })} /></div>
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-500/20 p-3 space-y-2">
+              <div className="text-sm font-semibold flex items-center gap-2"><ArrowDownUp className="w-4 h-4" />B 端 · GOST Client（发起端）</div>
+              <label className="block text-xs text-muted-foreground">从 Jumphosts 选择 B 端机器</label>
+              <select className="input-glass" required value={form.endpoint_b_jumphost_id} onChange={e => setForm({ ...form, endpoint_b_jumphost_id: e.target.value })}>
+                <option value="">选择 B 端机器…</option>
+                {onlineHosts.filter(h => h.id !== form.endpoint_a_jumphost_id).map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端目标地址</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs text-muted-foreground mb-1">GOST 隧道认证密钥（至少 16 位）</label>
+              <input type="password" autoComplete="new-password" className="input-glass font-mono" value={form.auth_secret} onChange={e => setForm({ ...form, auth_secret: e.target.value })} placeholder={editing ? '留空表示不更换' : '设置独立于 SSH Key 的密钥'} />
+              <p className="text-[11px] text-muted-foreground mt-1">A/B 的 SSH Key 来自各自 Jumphost 登记信息；这里仅用于 GOST 隧道认证。</p>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button type="submit" disabled={saveTunnel.isPending || hostsLoading} className="btn-primary flex-1 flex items-center justify-center gap-2"><Save className="w-4 h-4" />{saveTunnel.isPending ? '保存中…' : '保存配置'}</button>
+              <button type="button" onClick={startCreate} className="btn-ghost">重置</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  )
+}
