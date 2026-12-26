@@ -1,1 +1,14 @@
-"""Legacy Jumphost provisioning is intentionally disabled.\n\nJumphost registration must never install, stop, restart, or reconfigure remote services.\n"""\nimport logging\n\nlogger = logging.getLogger(__name__)\n\n\nasync def provision_jumphost(jumphost_id: str) -> None:\n    logger.warning(\n        "Ignored legacy provisioning task for Jumphost %s; remote provisioning is disabled.",\n        jumphost_id,\n    )\n
+"""Legacy Jumphost provisioning is intentionally disabled.
+
+Jumphost registration must never install, stop, restart, or reconfigure remote services.
+"""
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+async def provision_jumphost(jumphost_id: str) -> None:
+    logger.warning(
+        "Ignored legacy provisioning task for Jumphost %s; remote provisioning is disabled.",
+        jumphost_id,
+    )
