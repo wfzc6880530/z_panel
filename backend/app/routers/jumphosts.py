@@ -1,24 +1,18 @@
 """Jumphosts router."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import List
 
-from arq.connections import create_pool
 
 from app.database import get_db
 from app.models import Jumphost, SSHKey, AdminUser, JumphostTrafficSnapshot
-from app.schemas import JumphostCreate, JumphostUpdate, JumphostResponse, MtproxyInstallRequest, MtproxyRelayRequest
+from app.schemas import JumphostCreate, JumphostUpdate, JumphostResponse
 from app.deps import get_current_user
 from app.services import ssh
-from app.config import settings
 
 router = APIRouter()
 
-
-async def _get_arq_pool():
-    from app.worker import _parse_redis_url
-    return await create_pool(_parse_redis_url(settings.REDIS_URL))
 
 
 @router.get("", response_model=List[JumphostResponse])
@@ -93,7 +87,6 @@ async def update_jumphost(
 @router.delete("/{jumphost_id}")
 async def delete_jumphost(
     jumphost_id: str,
-    force: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
     _: AdminUser = Depends(get_current_user),
 ):
@@ -196,7 +189,7 @@ async def get_jumphost_logs(
     try:
         stdout, stderr, code = await ssh.run_command(
             jumphost.ip, jumphost.ssh_port, jumphost.ssh_user, ssh_key.private_key_path,
-            "journalctl -u sing-box --no-pager -n 50 --output=short-iso 2>/dev/null || echo 'No journal logs available'",
+            "journalctl --no-pager -n 50 --output=short-iso 2>/dev/null || echo 'No system journal logs available'",
             timeout=15, known_host_key=jumphost.host_key,
         )
         logs = stdout.strip() if stdout.strip() else "No output"
