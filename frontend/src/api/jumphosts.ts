@@ -88,8 +88,8 @@ export function useUpdateJumphost() {
 export function useDeleteJumphost() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, force = false }: { id: string; force?: boolean }) => {
-      const { data } = await api.delete(`/jumphosts/${id}`, { params: force ? { force: true } : undefined })
+    mutationFn: async ({ id }: { id: string }) => {
+      const { data } = await api.delete(`/jumphosts/${id}`)
       return data
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['jumphosts'] }),
