@@ -46,17 +46,12 @@ async def add_jumphost(
         ssh_port=body.ssh_port,
         ssh_user=body.ssh_user,
         ssh_key_id=body.ssh_key_id,
-        mtproxy_tls_domain=body.mtproxy_tls_domain if body.install_mtproxy else None,
-        mtproxy_port=body.mtproxy_port if body.install_mtproxy else None,
-        status="provisioning",
+        status="offline",
+        status_message="Registered only; no remote software was installed or changed.",
     )
     db.add(jumphost)
     await db.commit()
     await db.refresh(jumphost)
-
-    pool = await _get_arq_pool()
-    await pool.enqueue_job("task_provision_jumphost", str(jumphost.id))
-    await pool.close()
 
     return jumphost
 
@@ -107,69 +102,25 @@ async def delete_jumphost(
     if not jumphost:
         raise HTTPException(status_code=404, detail="Jumphost not found")
 
-    if not force and jumphost.status in ("online", "error") and jumphost.ssh_key_id:
-        try:
-            ssh_result = await db.execute(select(SSHKey).where(SSHKey.id == jumphost.ssh_key_id))
-            ssh_key = ssh_result.scalar_one_or_none()
-            if ssh_key:
-                await ssh.run_command(
-                    jumphost.ip, jumphost.ssh_port, jumphost.ssh_user, ssh_key.private_key_path,
-                    "systemctl stop sing-box; systemctl disable sing-box; true",
-                    timeout=30, known_host_key=jumphost.host_key,
-                )
-        except Exception:
-            pass
-
     await db.delete(jumphost)
     await db.commit()
     return {"message": "Jumphost deleted"}
 
 
 @router.post("/{jumphost_id}/sync")
-async def sync_jumphost(
-    jumphost_id: str,
-    db: AsyncSession = Depends(get_db),
-    _: AdminUser = Depends(get_current_user),
-):
+async def sync_jumphost(jumphost_id: str, db: AsyncSession = Depends(get_db), _: AdminUser = Depends(get_current_user)):
     result = await db.execute(select(Jumphost).where(Jumphost.id == jumphost_id))
-    jumphost = result.scalar_one_or_none()
-    if not jumphost:
+    if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Jumphost not found")
-
-    pool = await _get_arq_pool()
-    await pool.enqueue_job("task_push_jumphost_config", str(jumphost.id))
-    await pool.close()
-
-    return {"message": "Config sync queued"}
+    raise HTTPException(status_code=410, detail="Remote sing-box sync is disabled; Jumphosts only manages server records.")
 
 
 @router.post("/{jumphost_id}/reinstall")
-async def reinstall_jumphost(
-    jumphost_id: str,
-    db: AsyncSession = Depends(get_db),
-    _: AdminUser = Depends(get_current_user),
-):
+async def reinstall_jumphost(jumphost_id: str, db: AsyncSession = Depends(get_db), _: AdminUser = Depends(get_current_user)):
     result = await db.execute(select(Jumphost).where(Jumphost.id == jumphost_id))
-    jumphost = result.scalar_one_or_none()
-    if not jumphost:
+    if not result.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Jumphost not found")
-
-    jumphost.status = "provisioning"
-    jumphost.status_message = None
-    jumphost.hardened = False
-    jumphost.shadowsocks_server_key = None
-    jumphost.shadowsocks_port = None
-    jumphost.tunnel_private_key = None
-    jumphost.sing_box_version = None
-    jumphost.last_health_check = None
-    db.add(jumphost)
-    await db.commit()
-
-    pool = await _get_arq_pool()
-    await pool.enqueue_job("task_provision_jumphost", str(jumphost.id))
-    await pool.close()
-
-    return {"message": "Reinstall started"}
+    raise HTTPException(status_code=410, detail="Automatic reinstall is disabled to protect existing services.")
 
 
 @router.get("/{jumphost_id}/traffic-history")
