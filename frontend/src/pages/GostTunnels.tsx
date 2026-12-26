@@ -132,14 +132,14 @@ export default function GostTunnels() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
                 <div className="rounded-lg border border-border/60 p-3">
-                  <div className="text-xs text-muted-foreground mb-1">A 端 · GOST Server / 监听端</div>
+                  <div className="text-xs text-muted-foreground mb-1">A 端 · GOST Client / 发起端</div>
                   <div className="font-medium">{hostName(t.endpoint_a_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_a_jumphost_id)}</div>
                   <div className="mt-2 text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
-                  <div className="text-xs">客户端入口：TCP {t.tcp_forward_port}</div>
+                  <div className="text-xs">隧道监听：TCP {t.tcp_listen_port}</div>
                 </div>
                 <div className="rounded-lg border border-border/60 p-3">
-                  <div className="text-xs text-muted-foreground mb-1">B 端 · GOST Client / 发起端</div>
+                  <div className="text-xs text-muted-foreground mb-1">B 端 · GOST Server / 监听端</div>
                   <div className="font-medium">{hostName(t.endpoint_b_jumphost_id)}</div>
                   <div className="font-mono text-xs text-muted-foreground">{hostAddress(t.endpoint_b_jumphost_id)}</div>
                   <div className="mt-2 text-xs">本地目标：{t.target_host}:{t.target_port}</div>
@@ -165,7 +165,7 @@ export default function GostTunnels() {
                 {onlineHosts.map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <div><label className="block text-xs text-muted-foreground mb-1">TCP 隧道监听端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口端口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_listen_port} onChange={e => setForm({ ...form, tcp_listen_port: +e.target.value })} /></div>
                 <div><label className="block text-xs text-muted-foreground mb-1">TCP 客户端转发入口（A）</label><input type="number" min="1" max="65535" className="input-glass" value={form.tcp_forward_port} onChange={e => setForm({ ...form, tcp_forward_port: +e.target.value })} /></div>
               </div>
             </div>
@@ -177,8 +177,8 @@ export default function GostTunnels() {
                 {onlineHosts.filter(h => h.id !== form.endpoint_a_jumphost_id).map(h => <option key={h.id} value={h.id}>{h.name} · {h.ip} · {h.status}</option>)}
               </select>
               <div className="grid grid-cols-2 gap-2">
-                <div><label className="block text-xs text-muted-foreground mb-1">B 端目标地址</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
-                <div><label className="block text-xs text-muted-foreground mb-1">B 端目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标地址</label><input className="input-glass font-mono" value={form.target_host} onChange={e => setForm({ ...form, target_host: e.target.value })} /></div>
+                <div><label className="block text-xs text-muted-foreground mb-1">B 端本地目标端口</label><input type="number" min="1" max="65535" className="input-glass" value={form.target_port} onChange={e => setForm({ ...form, target_port: +e.target.value })} /></div>
               </div>
             </div>
             <div>
